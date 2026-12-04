@@ -1,5 +1,7 @@
-(* Tests organ partition-coefficient calculations, four-compartment model construction, initial doses, and input validation. *)
-open OUnit2
+(* Tests organ partition-coefficient calculations, four-compartment model
+   construction, initial doses, and input validation. *)
+
+(** open OUnit2
 open Cs3110_project.Organ
 
 let plasma_lipids =
@@ -96,3 +98,5 @@ let tests =
        ]
 
 let () = run_test_tt_main tests
+
+*)

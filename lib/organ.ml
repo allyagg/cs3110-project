@@ -16,6 +16,7 @@ type lipids = {
 
 type tissue = {
   name : string;
+  volume_l : float;
   lipid_mass_percent : float;
   water_fraction : float;
   lipids : lipids;
@@ -35,7 +36,7 @@ type tissue_input = {
 
 type t = {
   tissue : tissue;
-  volume_l : float;
+  blood_flow_lph : float;
   connections : compartment list;
   partition_coefficient : float;
 }
@@ -58,6 +59,31 @@ let check_range label upper value =
 let check_positive label value =
   if (not (Float.is_finite value)) || value <= 0. then
     invalid_arg ("Organ: " ^ label ^ " has to be finite and positive")
+
+let estimate_volume_l ~weight_kg compartment =
+  check_positive "weight in kilograms" weight_kg;
+  let blood = 0.0771 *. weight_kg in
+  let liver = 0.0257 *. weight_kg in
+  let kidneys = 0.0044 *. weight_kg in
+  let volume =
+    match compartment with
+    | Blood -> blood
+    | Liver -> liver
+    | Kidneys -> kidneys
+    | Remaining_tissues -> weight_kg -. (blood +. liver +. kidneys)
+  in
+  check_positive "compartment volume" volume;
+  volume
+
+let estimate_cardiac_output_lph ~weight_kg ~height_cm ~bpm =
+  check_positive "weight in kg" weight_kg;
+  check_positive "height in cm" height_cm;
+  check_positive "heart rate in bpm" bpm;
+  let body_surface_area = sqrt (height_cm *. weight_kg /. 3600.) in
+  let stroke_volume_ml = 40. *. body_surface_area in
+  let output = stroke_volume_ml *. bpm *. 60. /. 1000. in
+  check_positive "cardiac output" output;
+  output
 
 let check_lipids water_fraction lipids =
   check_range "neutral lipid fraction" 1. lipids.neutral_lipid_fraction;
@@ -106,28 +132,31 @@ let predict_partition_coefficients plasma_lipids drug tissues =
   let predict = partition_predictor plasma_lipids drug in
   List.map (fun tissue -> (tissue.name, predict tissue)) tissues
 
-let create_four_compartments plasma_lipids drug blood_volume_l liver kidneys
-    remaining_tissues =
-  check_positive "blood volume in liters" blood_volume_l;
+let create_four_compartments plasma_lipids drug ~weight_kg ~height_cm ~bpm
+    ~liver ~kidneys ~remaining_tissues =
+  let cardiac_output = estimate_cardiac_output_lph ~weight_kg ~height_cm ~bpm in
   let predict = partition_predictor plasma_lipids drug in
-  let configure input =
-    check_positive "tissue volume in liters" input.patient_volume_l;
+  let configure flow_fraction tissue =
     {
-      tissue = input.data;
-      volume_l = input.patient_volume_l;
+      tissue;
+      blood_flow_lph = flow_fraction *. cardiac_output;
       connections = [ Blood ];
-      partition_coefficient = predict input.data;
+      partition_coefficient = predict tissue;
     }
   in
+  let liver_fraction = 0.25 in
+  let kidney_fraction = 0.19 in
   {
-    blood_volume_l;
-    liver = configure liver;
-    kidneys = configure kidneys;
-    remaining_tissues = configure remaining_tissues;
+    blood_volume_l = estimate_volume_l ~weight_kg Blood;
+    liver = configure liver_fraction liver;
+    kidneys = configure kidney_fraction kidneys;
+    remaining_tissues =
+      configure (1. -. liver_fraction -. kidney_fraction) remaining_tissues;
   }
 
 let tissue organ = organ.tissue
 let volume_l organ = organ.volume_l
+let blood_flow_lph organ = organ.blood_flow_lph
 let connections organ = organ.connections
 let partition_coefficient organ = organ.partition_coefficient
 let compartment_order = [ Blood; Liver; Kidneys; Remaining_tissues ]

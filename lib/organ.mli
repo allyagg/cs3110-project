@@ -53,6 +53,7 @@ type lipids = {
     cellular lipoprotein cocentration in tissue over plasma concentrations *)
 type tissue = {
   name : string;
+  volume_l : float;
   lipid_mass_percent : float;
   water_fraction : float;
   lipids : lipids;
@@ -89,6 +90,15 @@ type four_compartments = {
 (** !!! IMPORTANT!!! Added this after looking at main / GUI. Unsure if needed /
     necessary but talk in meeting about this!!!*)
 
+(** EDITS BASED ON MS2 and JULIA*)
+
+val estimate_volume_l : weight_kg:float -> compartment -> float
+(** Estimates a compartment's volume in liters using body weight in kg *)
+
+val estimate_cardiac_output_lph :
+  weight_kg:float -> height_cm:float -> bpm:float -> float
+(** Estimates total cardiac output in lph *)
+
 val predict_partition_coefficients :
   lipids -> neutral_drug -> tissue list -> (string * float) list
 (** Returns the tissue names and tissue to total plasma KP values in input order
@@ -97,15 +107,18 @@ val predict_partition_coefficients :
 val create_four_compartments :
   lipids ->
   neutral_drug ->
-  float ->
-  tissue_input ->
-  tissue_input ->
-  tissue_input ->
+  weight_kg:float ->
+  height_cm:float ->
+  bmp:float ->
+  liver:tissue ->
+  kidneys:tissue ->
+  remaining_tissues:tissue ->
   four_compartments
 (** Calculates each tissue KP value and configures it for blood exchanges *)
 
 val tissue : t -> tissue
 val volume_l : t -> float
+val blood_flow_lph : t -> float
 val connections : t -> compartment list
 val partition_coefficient : t -> float
 
