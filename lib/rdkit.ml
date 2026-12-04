@@ -1,6 +1,7 @@
-let log_P ~python ~script ~smiles =
-  if String.trim smiles = "" || String.comtains smiles '\000' then
-    Error "Invalid drug SMILES arguments"
+let log_p ~python ~script ~smiles =
+  let smiles = String.trim smiles in
+  if smiles = "" || String.contains smiles '\000' then
+    Error "Invalid drug SMILES"
   else
     try
       let channel =
@@ -15,7 +16,7 @@ let log_P ~python ~script ~smiles =
           | Unix.WEXITED 0 -> (
               match float_of_string_opt (String.trim output) with
               | Some value when Float.is_finite value -> Ok value
-              | _ -> Error "RDKit returned invalid logP value")
+              | _ -> Error "RDKit returned an invalid logP value")
           | Unix.WEXITED 10 -> Error "Invalid drug SMILES"
-          | _ -> Error "RDKit failed")
-    with Unix.Unix_error _ | Sys_error -> Error "Could not run RDKit"
+          | _ -> Error "RDKit failed to calculate logP")
+    with Unix.Unix_error _ | Sys_error _ -> Error "Could not run RDKit"

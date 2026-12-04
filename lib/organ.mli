@@ -109,12 +109,26 @@ val create_four_compartments :
   neutral_drug ->
   weight_kg:float ->
   height_cm:float ->
-  bmp:float ->
+  bpm:float ->
   liver:tissue ->
   kidneys:tissue ->
   remaining_tissues:tissue ->
   four_compartments
 (** Calculates each tissue KP value and configures it for blood exchanges *)
+
+val create_four_compartments_from_smiles :
+  lipids ->
+  python:string ->
+  script:string ->
+  smiles:string ->
+  plasma_unbound_fraction:float ->
+  weight_kg:float ->
+  height_m:float ->
+  bpm:float ->
+  liver:tissue ->
+  kidneys:tissue ->
+  remaining_tissues:tissue ->
+  (float * four_compartments, string) result
 
 val tissue : t -> tissue
 val volume_l : t -> float

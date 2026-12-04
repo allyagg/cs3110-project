@@ -136,7 +136,9 @@ let create_four_compartments plasma_lipids drug ~weight_kg ~height_cm ~bpm
     ~liver ~kidneys ~remaining_tissues =
   let cardiac_output = estimate_cardiac_output_lph ~weight_kg ~height_cm ~bpm in
   let predict = partition_predictor plasma_lipids drug in
-  let configure flow_fraction tissue =
+  let configure compartment flow_fraction tissue =
+    let volume_l = estimate_volume_l ~weight_kg compartment in
+    let tissue = { tissue with volume_l } in
     {
       tissue;
       blood_flow_lph = flow_fraction *. cardiac_output;
@@ -148,14 +150,32 @@ let create_four_compartments plasma_lipids drug ~weight_kg ~height_cm ~bpm
   let kidney_fraction = 0.19 in
   {
     blood_volume_l = estimate_volume_l ~weight_kg Blood;
-    liver = configure liver_fraction liver;
-    kidneys = configure kidney_fraction kidneys;
+    liver = configure Liver liver_fraction liver;
+    kidneys = configure Kidneys kidney_fraction kidneys;
     remaining_tissues =
-      configure (1. -. liver_fraction -. kidney_fraction) remaining_tissues;
+      configure Remaining_tissues
+        (1. -. liver_fraction -. kidney_fraction)
+        remaining_tissues;
   }
 
+let create_four_compartments_from_smiles plasma_lipids ~python ~script ~smiles
+    ~plasma_unbound_fraction ~weight_kg ~height_m ~bpm ~liver ~kidneys
+    ~remaining_tissues =
+  match Rdkit.log_p ~python ~script ~smiles with
+  | Error message -> Error message
+  | Ok log_p -> (
+      let drug = { log_p; plasma_unbound_fraction } in
+      let height_cm = height_m *. 100. in
+      try
+        let compartments =
+          create_four_compartments plasma_lipids drug ~weight_kg ~height_cm ~bpm
+            ~liver ~kidneys ~remaining_tissues
+        in
+        Ok (log_p, compartments)
+      with Invalid_argument message -> Error message)
+
 let tissue organ = organ.tissue
-let volume_l organ = organ.volume_l
+let volume_l organ = organ.tissue.volume_l
 let blood_flow_lph organ = organ.blood_flow_lph
 let connections organ = organ.connections
 let partition_coefficient organ = organ.partition_coefficient

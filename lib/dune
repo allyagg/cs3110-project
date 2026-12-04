@@ -1,6 +1,7 @@
 (library
  (name cs3110_project)
- (modules dynamics engine organ state data))
+ (modules dynamics engine organ state data rdkit)
+ (libraries unix))
 
 (library
  (name gui_support)
