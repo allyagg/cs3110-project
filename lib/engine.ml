@@ -1,4 +1,3 @@
-
 (* engine.ml *)
 
 let validate_amounts label amounts =
@@ -13,10 +12,9 @@ let rates (dynamics : Dynamics.t) (amounts : float array) =
   validate_amounts "Engine.rates: amounts" amounts;
   Dynamics.rates dynamics amounts
 
-
 (* Advance the simulation by one Euler timestep. *)
 let step dynamics amounts dt =
-  if not (Float.is_finite dt) || dt <= 0. then
+  if (not (Float.is_finite dt)) || dt <= 0. then
     invalid_arg "Engine.step: timestep must be positive and finite";
 
   let change = rates dynamics amounts in
@@ -32,11 +30,10 @@ let step dynamics amounts dt =
 
 (* Run the simulation and return the full trajectory. *)
 let run dynamics initial_amounts duration step_size =
-
-  if not (Float.is_finite duration) || duration < 0. then
+  if (not (Float.is_finite duration)) || duration < 0. then
     invalid_arg "Engine.run: duration must be nonnegative and finite";
 
-  if not (Float.is_finite step_size) || step_size <= 0. then
+  if (not (Float.is_finite step_size)) || step_size <= 0. then
     invalid_arg "Engine.run: timestep must be positive and finite";
 
   let steps = ceil (duration /. step_size) in
@@ -47,10 +44,9 @@ let run dynamics initial_amounts duration step_size =
   let _ = rates dynamics initial_amounts in
 
   let rec simulate time amounts results =
-
-    if time >= duration then
-      List.rev results
-
+    (* Stop within rounding of [duration], so float error in [time] cannot add
+       a near-zero extra step that repeats the last row. *)
+    if duration -. time <= 1e-6 *. step_size then List.rev results
     else
       let dt = min step_size (duration -. time) in
 
@@ -58,9 +54,7 @@ let run dynamics initial_amounts duration step_size =
       let next_time = time +. dt in
       let next_time = if next_time <= time then duration else next_time in
 
-      simulate next_time next_amounts
-        ((next_time, next_amounts) :: results)
-
+      simulate next_time next_amounts ((next_time, next_amounts) :: results)
   in
 
   simulate 0. (Array.copy initial_amounts)

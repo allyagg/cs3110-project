@@ -101,11 +101,17 @@ let handle ~assets ~on_submit input output =
           | None -> invalid_arg "Missing form length."
         in
         let fields = decode_form (really_input_string input length) in
-        match Model_config.of_fields fields with
+        match Gui_to_backend.of_fields fields with
         | Error message -> respond output "400 Bad Request" "text/plain" message
-        | Ok config ->
-            on_submit config;
-            respond output "200 OK" "text/plain" (Model_config.summary config))
+        | Ok config -> (
+            (* [on_submit] runs the model. The browser splits the reply on the
+               first "\n---\n": summary above, results CSV below. *)
+            match on_submit config with
+            | Ok results ->
+                respond output "200 OK" "text/plain"
+                  (Gui_to_backend.summary config ^ "\n---\n" ^ results)
+            | Error message ->
+                respond output "400 Bad Request" "text/plain" message))
   | _ ->
       respond output "405 Method Not Allowed" "text/plain"
         "Unsupported request."

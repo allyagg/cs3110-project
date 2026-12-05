@@ -1,7 +1,7 @@
 (executable
  (name main)
  (modules main)
- (libraries gui_support)
+ (libraries gui_support cs3110_project csv)
  (link_deps
   ../public/index.html
   ../public/main.js

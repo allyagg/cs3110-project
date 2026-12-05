@@ -10,6 +10,7 @@
   (ocaml (>= 5.0))
   dune
   csv
+  (ounit2 :with-test)
   batteries
   lwt
   lwt_ppx
