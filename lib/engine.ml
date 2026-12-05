@@ -25,7 +25,9 @@ let run dynamics initial_amounts duration step_size =
     invalid_arg "Engine.run: too many simulation steps";
 
   let rec simulate time amounts results =
-    if time >= duration then List.rev results
+    (* Stop within rounding of [duration], so float error in [time] cannot add
+       a near-zero extra step that repeats the last row. *)
+    if duration -. time <= 1e-6 *. step_size then List.rev results
     else
       let dt = min step_size (duration -. time) in
 

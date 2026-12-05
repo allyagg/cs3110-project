@@ -7,6 +7,8 @@ type t = {
   patient_height_m : float;
   patient_weight_kg : float;
   patient_sex : string;
+  hepatic_clearance_l_per_h : float;
+  renal_clearance_l_per_h : float;
 }
 
 let of_fields fields =
@@ -31,9 +33,16 @@ let of_fields fields =
         patient_height_m = number "patient-height" "Height";
         patient_weight_kg = number "patient-weight" "Weight";
         patient_sex = String.uppercase_ascii (field "patient-sex" "Patient sex");
+        hepatic_clearance_l_per_h =
+          number "hepatic-clearance" "Hepatic clearance";
+        renal_clearance_l_per_h = number "renal-clearance" "Renal clearance";
       }
     in
     if c.dose_mg < 0. then invalid_arg "Dose must be zero or greater.";
+    if c.hepatic_clearance_l_per_h < 0. then
+      invalid_arg "Hepatic clearance must be zero or greater.";
+    if c.renal_clearance_l_per_h < 0. then
+      invalid_arg "Renal clearance must be zero or greater.";
     List.iter
       (fun (value, label) ->
         if value <= 0. then invalid_arg (label ^ " must be positive."))
@@ -62,6 +71,9 @@ let summary c =
      Patient sex: %s\n\
      Weight: %g kg\n\
      Height: %g m\n\
-     Heart rate: %g bpm"
+     Heart rate: %g bpm\n\
+     Hepatic clearance: %g L/h\n\
+     Renal clearance: %g L/h"
     c.dose_mg c.drug_SMILES c.duration_h c.step_h c.patient_sex
     c.patient_weight_kg c.patient_height_m c.patient_heart_rate_bpm
+    c.hepatic_clearance_l_per_h c.renal_clearance_l_per_h

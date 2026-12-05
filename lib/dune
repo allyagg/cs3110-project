@@ -1,10 +1,10 @@
 (library
  (name cs3110_project)
  (modules dynamics engine organ state data rdkit)
- (libraries unix))
+ (libraries unix csv))
 
 (library
  (name gui_support)
  (wrapped false)
- (modules model_config gui_server)
+ (modules gui_to_backend gui_server)
  (libraries unix))
