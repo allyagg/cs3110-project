@@ -1,53 +1,85 @@
-type patient_body = {
-  blood : b;
-  liver : t;
-  kidneys : t;
-  remaining_tissues : t;
+(* AF: [{ blood_volume_l; blood_flow_l_per_h; organs }] is a patient whose
+   blood volume is [blood_volume_l] L, whose cardiac output is
+   [blood_flow_l_per_h] L/h, and whose organ [organ_order.(i)] is
+   [organs.(i)]. Blood is not in the array.
+   RI: volumes and flows are finite and positive; [organs] has one entry per
+   element of [organ_order], in that order. *)
+type t = {
+  blood_volume_l : float;
+  blood_flow_l_per_h : float;
+  organs : Organ.t array;
 }
 
-let estimate_blood_volume_l ~weight_kg compartment =
-  check_positive "weight in kilograms" weight_kg;
-  volume = 0.0771 *. weight_kg;
-  volume
+let organ_order = [ Organ.Liver; Organ.Kidneys; Organ.Remaining_tissues ]
 
-(** Estimates total cardiac output in lph *)
-let estimate_cardiac_output_lph ~weight_kg ~height_cm ~bpm =
-  check_positive "weight in kg" weight_kg;
-  check_positive "height in cm" height_cm;
-  check_positive "heart rate in bpm" bpm;
-  let body_surface_area = sqrt (height_cm *. weight_kg /. 3600.) in
-  let stroke_volume_ml = 40. *. body_surface_area in
-  let output = stroke_volume_ml *. bpm *. 60. /. 1000. in
-  check_positive "cardiac output" output;
-  output
+let check_positive label value =
+  if (not (Float.is_finite value)) || value <= 0. then
+    invalid_arg ("Patient: " ^ label ^ " has to be finite and positive")
 
+let blood_volume_nadler ~sex ~height_m ~weight_kg =
+  let h3 = height_m ** 3. in
+  let male = (0.3669 *. h3) +. (0.03219 *. weight_kg) +. 0.6041 in
+  let female = (0.3561 *. h3) +. (0.03308 *. weight_kg) +. 0.1833 in
+  match String.uppercase_ascii sex with
+  | "M" -> male
+  | "F" -> female
+  | "X" -> (male +. female) /. 2.
+  | _ -> invalid_arg "Patient: sex must be M, F, or X"
 
-let partition_coefficient organ = organ.partition_coefficient
+let compute_blood_flow_l_per_h ~sex ~heart_rate_bpm =
+  let stroke_volume_l =
+    match String.uppercase_ascii sex with
+    | "M" -> 0.070
+    | "F" -> 0.060
+    | "X" -> 0.065
+    | _ -> invalid_arg "Patient: sex must be M, F, or X"
+  in
+  heart_rate_bpm *. stroke_volume_l *. 60.
 
-let predict_partition_coefficients plasma_lipids drug organs =
-  let predict = Organ.partition_predictor plasma_lipids drug in
-  List.map (fun tissue -> (tissue.name, predict tissue)) organs
+(* Each organ: display name, row name in tissue_data.csv, clearance type.
+   Same order as [organ_order]. *)
+let organ_rows =
+  [
+    ("liver", "liver", Organ.Hepatic);
+    ("kidneys", "kidney", Organ.Renal);
+    ("remaining tissues", "rest", Organ.No_clearance);
+  ]
 
+let configure ?(plasma_unbound_fraction = 1.0)
+    ?(plasma_lipids = Organ.default_plasma_lipids) ~tissue_data_path ~smiles
+    ~weight_kg ~height_m ~sex ~heart_rate_bpm () =
+  check_positive "weight" weight_kg;
+  check_positive "height" height_m;
+  check_positive "heart rate" heart_rate_bpm;
+  let log_p = Organ.log_p_of_smiles smiles in
+  let predict =
+    Organ.partition_predictor plasma_lipids
+      { Organ.log_p; plasma_unbound_fraction }
+  in
+  let table = Organ.load_tissue_table tissue_data_path in
+  let build (name, csv_name, clearance) =
+    let tissue = Organ.tissue_of_table table ~csv_name ~name ~clearance in
+    Organ.create ~tissue
+      ~volume_l:(Organ.organ_volume_l table ~csv_name ~weight_kg)
+      ~partition_coefficient:(predict tissue) ()
+  in
+  let blood_volume_l = blood_volume_nadler ~sex ~height_m ~weight_kg in
+  let blood_flow_l_per_h = compute_blood_flow_l_per_h ~sex ~heart_rate_bpm in
+  check_positive "blood volume in liters" blood_volume_l;
+  check_positive "blood flow" blood_flow_l_per_h;
+  {
+    blood_volume_l;
+    blood_flow_l_per_h;
+    organs = Array.of_list (List.map build organ_rows);
+  }
 
+let blood_volume_l p = p.blood_volume_l
+let blood_flow_l_per_h p = p.blood_flow_l_per_h
+let organs p = Array.copy p.organs
 
-let create_patient plasma_lipids drug ~weight_kg ~height_cm ~bpm
-    ~liver ~kidneys ~remaining_tissues =
-    
-  let cardiac_output = estimate_cardiac_output_lph ~weight_kg ~height_cm ~bpm in
-  let predict = partition_predictor plasma_lipids drug in
-  
-
-
-  
-    let volume_l = estimate_volume_l ~weight_kg compartment in
-    let tissue = { tissue with volume_l } in
-    {
-      tissue;
-      blood_flow_lph = flow_fraction *. cardiac_output;
-      connections = [ Blood ];
-      partition_coefficient = predict tissue;
-    }
-
-
-
-
+let organ_of p c =
+  let rec find i = function
+    | [] -> None
+    | x :: rest -> if x = c then Some p.organs.(i) else find (i + 1) rest
+  in
+  find 0 organ_order

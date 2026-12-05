@@ -22,9 +22,13 @@
 <label for="patient-height">Patient Height (m)<input id="patient-height" type="number" min="0" step="any"></label>
 <label for="patient-heart-rate">Patient Heart Rate (bpm)<input id="patient-heart-rate" type="number" min="0" step="any"></label>
 
+<!-- Drug clearance -->
+<label for="hepatic-clearance">Hepatic clearance (L/h)<input id="hepatic-clearance" type="number" min="0" step="any" value="0"></label>
+<label for="renal-clearance">Renal clearance (L/h)<input id="renal-clearance" type="number" min="0" step="any" value="7.5"></label>
+
 <!-- Model timeline -->
 <label for="duration">Duration (h)<input id="duration" type="number" min="0" step="any" value="24"></label>
-<label for="step">Time step (h)<input id="step" type="number" min="0" step="any" value="0.1"></label>
+<label for="step">Time step (h)<input id="step" type="number" min="0" step="any" value="0.002"></label>
 
 </div><button id="run" type="button" disabled autocomplete="off">Run</button>
 

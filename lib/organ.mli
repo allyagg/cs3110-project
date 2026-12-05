@@ -55,10 +55,6 @@ type t
     compartments it exchanges with, and its tissue-to-plasma partition
     coefficient (Kp). *)
 
-type patient_info
-(** Blood volume, cardiac output, and the organs [Liver; Kidneys;
-    Remaining_tissues] of one patient. *)
-
 (** {1 Partition coefficients} *)
 
 val partition_predictor : lipids -> neutral_drug -> tissue -> float
@@ -71,12 +67,8 @@ val predict_partition_coefficients :
 (** Returns the tissue names and tissue to total plasma Kp values in input
     order. *)
 
-(** {1 Patient configuration} *)
+(** {1 Organ data} *)
 
-val organ_order : compartment list
-(** Order of the organs in {!organs_info}: [Liver; Kidneys; Remaining_tissues]. *)
-
-val default_lipoprotein_ratio : float
 val default_plasma_lipids : lipids
 
 val log_p_of_smiles : string -> float
@@ -84,48 +76,35 @@ val log_p_of_smiles : string -> float
     [Invalid_argument] if the SMILES is invalid or RDKit is unavailable. *)
 
 type tissue_table
-(** Rows of httk's [tissue.data] for one species, keyed by
-    (lowercase tissue, variable). *)
+(** One row per tissue (lowercase name): neutral lipid, phospholipid and water
+    fractions, volume basis (L/kg), and lipoprotein ratio. *)
 
-val load_tissue_table : species:string -> string -> tissue_table
-(** [load_tissue_table ~species path] reads the long-format CSV at [path]
-    (columns Tissue, Species, Reference, variable, value). *)
+val load_tissue_table : string -> tissue_table
+(** [load_tissue_table path] reads the CSV at [path] with columns [Tissue,
+    neutral lipid composition, phospholipid composition, water fraction,
+    volume basis, lipoprotein ratio], in any order. Raises [Invalid_argument] on a missing column
+    or a bad number. *)
 
 val tissue_of_table :
   tissue_table -> csv_name:string -> name:string -> clearance:clearance -> tissue
 
 val organ_volume_l : tissue_table -> csv_name:string -> weight_kg:float -> float
-(** Organ volume = httk ["Vol (L/kg)"] times body weight. *)
+(** Organ volume = volume basis (L/kg) times body weight. *)
 
-val blood_volume_nadler : sex:string -> height_m:float -> weight_kg:float -> float
-(** Blood volume (L) by Nadler's equation. *)
-
-val compute_blood_flow_l_per_h : sex:string -> heart_rate_bpm:float -> float
-(** Cardiac output (L/h) = heart rate * stroke volume. *)
-
-val configure_patient :
-  ?plasma_unbound_fraction:float ->
-  ?plasma_lipids:lipids ->
-  ?species:string ->
-  tissue_data_path:string ->
-  smiles:string ->
-  weight_kg:float ->
-  height_m:float ->
-  sex:string ->
-  heart_rate_bpm:float ->
+val create :
+  ?connections:compartment list ->
+  tissue:tissue ->
+  volume_l:float ->
+  partition_coefficient:float ->
   unit ->
-  patient_info
-(** Build the patient configuration the model needs. Raises
-    [Invalid_argument] on invalid inputs or missing tissue data. *)
+  t
+(** [create ~tissue ~volume_l ~partition_coefficient ()] is one organ
+    compartment, connected to [Blood] unless [connections] says otherwise.
+    Raises [Invalid_argument] on invalid tissue data or a volume or Kp that is
+    not finite and positive. *)
 
 (** {1 Accessors} *)
 
-val organ_of : patient_info -> compartment -> t option
-(** The organ for a compartment; [None] for [Blood]. *)
-
-val blood_volume_l : patient_info -> float
-val blood_flow_l_per_h : patient_info -> float
-val organs_info : patient_info -> t array
 val tissue : t -> tissue
 val volume_l : t -> float
 val connections : t -> compartment list

@@ -1,17 +1,4 @@
-#import yada yada
-
-#write.csv(tissue.data, "tissue_composition.csv", row.names = true)
-
-
-
-
-## structure module to encase information about each organ
-## should have a row per organ, each row should have the following information 
-
-## organ lipid content (report as a percent% mass)
-## there may be information about tissue saturation (@julia is still looking into that)
-## organ volume (filled out by model_config)
-
-## partition coefficient (filled out by organ)
-
-open organ
+Tissue,neutral lipid composition,phospholipid composition,water fraction,volume basis,lipoprotein ratio
+liver,0.01848,0.0264,0.78,0.0245,0.1
+kidney,0.00672,0.02016,0.8152,0.0044,0.1
+rest,0.01275,0.0102,0.796,0.8,0.1

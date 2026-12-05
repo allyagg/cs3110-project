@@ -10,13 +10,12 @@ let tissue_data_path =
 let output_path = "data/time_series_data.csv"
 
 (* ------------------------------------------------------------------ *)
-(* Model: patient (Organ) -> rate matrix (Dynamics) + initial State    *)
+(* Experiment coordination: Patient.t -> rate matrix (Dynamics) + initial State         *)
 (* ------------------------------------------------------------------ *)
 
-(* Placeholders -- please verify. Fractions of cardiac output; the remaining
-   tissues get the rest. *)
+(* Cardiac output  Hyper parameters *)
 let liver_flow_fraction = 0.25
-let kidney_flow_fraction = 0.19
+let kidney_flow_fraction = 0.22
 
 let compartment_name = function
   | Organ.Blood -> "blood"
@@ -24,7 +23,7 @@ let compartment_name = function
   | Organ.Kidneys -> "kidneys"
   | Organ.Remaining_tissues -> "remaining_tissues"
 
-(** [build_model ~hepatic_cl ~renal_cl ~dose_mg patient] is
+(** [build_model ~hepatic_cl ~renal_cl ~dose_mg patient] turns a {!Patient.t} into
     [(dynamics, initial_state, max_step_h)] for the four-compartment model in
     {!Organ.compartment_order}. Each organ is perfusion limited and exchanges
     drug with blood only. With organ blood flow [q] (L/h), organ volume [v] (L),
@@ -46,8 +45,8 @@ let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
     find 0 order
   in
   let blood = index Organ.Blood in
-  let blood_volume = Organ.blood_volume_l patient in
-  let cardiac_output = Organ.blood_flow_l_per_h patient in
+  let blood_volume = Patient.blood_volume_l patient in
+  let cardiac_output = Patient.blood_flow_l_per_h patient in
   let flow_fraction = function
     | Organ.Blood -> 0.
     | Organ.Liver -> liver_flow_fraction
@@ -66,7 +65,7 @@ let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
   let dynamics =
     List.fold_left
       (fun d c ->
-        match Organ.organ_of patient c with
+        match Patient.organ_of patient c with
         | None -> d
         | Some organ ->
             let i = index c in
@@ -86,7 +85,7 @@ let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
       (Dynamics.create n) order
   in
   let volume c =
-    match Organ.organ_of patient c with
+    match Patient.organ_of patient c with
     | None -> blood_volume
     | Some organ -> Organ.volume_l organ
   in
@@ -118,12 +117,12 @@ let run_model ~duration_h ~step_h (dynamics, initial, max_step_h) =
   |> Data.of_states
 
 (* ------------------------------------------------------------------ *)
-(* Coordination: GUI config -> Organ -> model -> Engine -> Data        *)
+(* Coordination: GUI config -> Patient -> model -> Engine -> Data      *)
 (* ------------------------------------------------------------------ *)
 
 let simulate (config : Gui_to_backend.t) =
   let patient =
-    Organ.configure_patient ~tissue_data_path ~smiles:config.drug_SMILES
+    Patient.configure ~tissue_data_path ~smiles:config.drug_SMILES
       ~weight_kg:config.patient_weight_kg ~height_m:config.patient_height_m
       ~sex:config.patient_sex ~heart_rate_bpm:config.patient_heart_rate_bpm ()
   in
