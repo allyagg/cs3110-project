@@ -4,9 +4,8 @@ let main () =
     Filename.concat (Filename.dirname Sys.executable_name) "../public"
   in
   Gui_server.run ~assets ~on_submit:(fun config ->
-      (* Model initialization can consume [config] here when it is implemented. *)
-      Printf.printf "\nReceived configuration:\n%s\n%!"
-        (Model_config.summary config))
+      Printf.printf "\nReceived experiment configuration:\n%s\n%!"
+        (Gui_to_backend.summary config))
 
 let () =
   Sys.catch_break true;
