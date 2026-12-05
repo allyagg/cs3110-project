@@ -115,20 +115,13 @@ let update_tests =
 
 (* ---------- State with Engine ---------- *)
 
-(* Wrap each point of an Engine trajectory as a State. [eliminated] is 0
-   because Engine does not yet report drug leaving the body. *)
-let states_of_run s0 run =
-  List.map (fun (t, a) -> State.update ~time:t ~eliminated:0. a s0) run
-
 let engine_tests =
   [
     ( "hand-checked one-compartment elimination (Case A)" >:: fun _ ->
       (* k = 0.5/h, dt = 0.5 h, so each step multiplies the amount by 0.75. *)
       let s0 = State.create ~names:[ "blood" ] ~volumes:[ 10. ] [ 100. ] in
       let d = Dynamics.create 1 |> Dynamics.add_elimination 0 0.5 in
-      let states =
-        states_of_run s0 (Engine.run d (State.amounts s0) 2. 0.5)
-      in
+      let states = Engine.run_states d s0 2. 0.5 in
       let amounts = List.map (fun s -> (State.amounts s).(0)) states in
       let concs = List.map (fun s -> (State.concentrations s).(0)) states in
       let times = List.map State.time states in
@@ -153,9 +146,7 @@ let engine_tests =
         |> Dynamics.add_transfer ~from_:0 ~to_:3 0.4
         |> Dynamics.add_transfer ~from_:3 ~to_:0 0.05
       in
-      let states =
-        states_of_run s0 (Engine.run d (State.amounts s0) 24. 0.01)
-      in
+      let states = Engine.run_states d s0 24. 0.01 in
       List.iter
         (fun s ->
           assert_float ~msg:(Printf.sprintf "t = %g" (State.time s)) 100.

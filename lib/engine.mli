@@ -13,3 +13,8 @@ val run :
   (float * float array) list
 (** [run dynamics initial_amounts duration step_size] returns the initial state
     and each subsequent state in the simulation trajectory. *)
+
+val run_states : Dynamics.t -> State.t -> float -> float -> State.t list
+(** [run_states dynamics initial_state duration step_size] runs the simulation
+    and returns immutable State snapshots, including drug eliminated from the
+    body. The State and Dynamics compartment counts must match. *)

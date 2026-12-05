@@ -135,10 +135,44 @@ let tests_for_run =
         (fun () -> Engine.run d [| 1. |] 100001. 1.))
   ]
 
+let tests_for_run_states =
+  "Engine State integration" >::: [
+    ("run_states returns snapshots and tracks elimination" >:: fun _ ->
+      let d =
+        Dynamics.create 1
+        |> Dynamics.add_elimination 0 0.5
+      in
+      let state =
+        State.create ~names:[ "blood" ] ~volumes:[ 10. ] [ 100. ]
+      in
+      let states = Engine.run_states d state 1. 0.5 in
+      let initial = List.hd states in
+      let final_state = List.hd (List.rev states) in
+      assert_float_array [| 100. |] (State.amounts initial);
+      assert_float_array [| 56.25 |] (State.amounts final_state);
+      assert_equal ~printer:string_of_float 43.75 (State.eliminated final_state);
+      assert_equal ~printer:string_of_float 100. (State.total_mass final_state));
+
+    ("run_states preserves State compartment names and volumes" >:: fun _ ->
+      let d = Dynamics.create 2 in
+      let state =
+        State.create
+          ~names:[ "blood"; "liver" ]
+          ~volumes:[ 5.; 2. ]
+          [ 10.; 4. ]
+      in
+      let states = Engine.run_states d state 0.5 0.25 in
+      let final_state = List.hd (List.rev states) in
+      assert_equal [ "blood"; "liver" ] (State.names final_state);
+      assert_equal 2 (State.size final_state);
+      assert_float_array [| 10.; 4. |] (State.amounts final_state))
+  ]
+
 let tests = "engine test suite" >::: [
   tests_for_rates;
   tests_for_step;
-  tests_for_run
+  tests_for_run;
+  tests_for_run_states
 ]
 
 let _ = run_test_tt_main tests
