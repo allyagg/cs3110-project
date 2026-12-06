@@ -248,6 +248,162 @@ let data_tests =
       close_in ic;
       Sys.remove path;
       assert_equal ~printer:(fun s -> s) (Data.to_csv (series ())) contents );
+
+    (* Concentrations are amounts over volume: blood 100/5 then 60/5,
+       liver 0/2 then 30/2. *)
+    ( "concentrations_of picks one compartment over time" >:: fun _ ->
+      assert_equal [ 20.; 12. ] (Data.concentrations_of "blood" (series ()));
+      assert_equal [ 0.; 15. ] (Data.concentrations_of "liver" (series ()));
+      assert_raises Not_found (fun () ->
+          Data.concentrations_of "kidney" (series ())) );
+
+    (* Blood peaks at the dose (t = 0); liver peaks after uptake. *)
+    ( "peak gives (tmax, cmax) per compartment" >:: fun _ ->
+      let tmax, cmax = Data.peak "blood" (series ()) in
+      assert_float 0. tmax;
+      assert_float 20. cmax;
+      let tmax, cmax = Data.peak "liver" (series ()) in
+      assert_float 1. tmax;
+      assert_float 15. cmax;
+      assert_raises Not_found (fun () -> Data.peak "kidney" (series ())) );
+
+    (* When the maximum repeats, tmax is the first time it is reached. *)
+    ( "peak keeps the earliest time on a tie" >:: fun _ ->
+      let s0 = two () in
+      let s =
+        Data.of_states
+          [
+            s0;
+            State.update ~time:1. ~eliminated:0. [| 50.; 30. |] s0;
+            State.update ~time:2. ~eliminated:0. [| 50.; 30. |] s0;
+          ]
+      in
+      let tmax, cmax = Data.peak "liver" s in
+      assert_float 1. tmax;
+      assert_float 15. cmax );
+
+    (* One-compartment decay from the MS2 validation plan: the peak is
+       the initial concentration C0 = 100 / 5 = 20 mg/L at t = 0. *)
+    ( "peak of one-compartment decay is C0 at t = 0" >:: fun _ ->
+      let s0 = State.create ~names:[ "blood" ] ~volumes:[ 5. ] [ 100. ] in
+      let d = Dynamics.create 1 |> Dynamics.add_elimination 0 0.5 in
+      let s =
+        Data.of_states
+          (states_of_run s0 (Engine.run d (State.amounts s0) 10. 0.1))
+      in
+      let tmax, cmax = Data.peak "blood" s in
+      assert_float 0. tmax;
+      assert_float 20. cmax );
+
+    (* One row per compartment, in compartment order. *)
+    ( "summary_csv lists each compartment's peak" >:: fun _ ->
+      assert_equal ~printer:(fun s -> s)
+        "compartment,tmax_h,cmax_mg_per_l\nblood,0,20\nliver,1,15\n"
+        (Data.summary_csv (series ())) );
+  ]
+
+(* Plot Tests *)
+
+(* [find_from s sub i] is the first index >= [i] where [sub] occurs in [s]. *)
+let rec find_from s sub i =
+  if i + String.length sub > String.length s then None
+  else if String.sub s i (String.length sub) = sub then Some i
+  else find_from s sub (i + 1)
+
+let contains s sub = find_from s sub 0 <> None
+
+let count s sub =
+  let rec go i acc =
+    match find_from s sub i with None -> acc | Some j -> go (j + 1) (acc + 1)
+  in
+  go 0 0
+
+let assert_contains svg sub =
+  assert_bool ("missing: " ^ sub) (contains svg sub)
+
+let plot_tests =
+  [
+    (* A complete SVG document a browser can display on its own. *)
+    ( "to_svg is a standalone svg document" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_bool "starts with <svg" (String.starts_with ~prefix:"<svg" svg);
+      assert_bool "ends with </svg>" (String.ends_with ~suffix:"</svg>\n" svg);
+      assert_contains svg "xmlns=\"http://www.w3.org/2000/svg\"" );
+
+    (* One line and one legend entry per compartment. *)
+    ( "one line per compartment" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_equal ~printer:string_of_int 2 (count svg "<polyline");
+      assert_contains svg ">blood</text>";
+      assert_contains svg ">liver</text>" );
+
+    (* Hand-placed points. Axes run 0-1 h and 0-20 mg/L over the plot area
+       x = 56..520, y = 316..16. Blood: 20 -> 12 mg/L; liver: 0 -> 15 mg/L.
+       Compartment 0 (blood) gets the first color, compartment 1 the second. *)
+    ( "points are scaled to the axes, in compartment order" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      let blood = "stroke=\"#257de0\" stroke-width=\"2\" stroke-linejoin=\"round\" \
+                   stroke-linecap=\"round\" points=\"56.00,16.00 520.00,136.00\"" in
+      let liver = "stroke=\"#f47230\" stroke-width=\"2\" stroke-linejoin=\"round\" \
+                   stroke-linecap=\"round\" points=\"56.00,316.00 520.00,91.00\"" in
+      assert_contains svg blood;
+      assert_contains svg liver;
+      assert_bool "blood before liver"
+        (Option.get (find_from svg blood 0) < Option.get (find_from svg liver 0)) );
+
+    (* Axis titles carry units; round tick labels span the data. *)
+    ( "axes are labeled with units and round ticks" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_contains svg ">Time (h)</text>";
+      assert_contains svg ">Concentration (mg/L)</text>";
+      List.iter
+        (fun v -> assert_contains svg (">" ^ v ^ "</text>"))
+        [ "0"; "5"; "10"; "15"; "20"; "0.2"; "0.4"; "1" ] );
+
+    (* Hovering a line names its compartment's peak. *)
+    ( "each line has a peak tooltip" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_contains svg "<title>blood: peak 20 mg/L at 0 h</title>";
+      assert_contains svg "<title>liver: peak 15 mg/L at 1 h</title>" );
+
+    (* A single time point and an all-zero series still give finite axes. *)
+    ( "degenerate series do not divide by zero" >:: fun _ ->
+      let zero = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 0. ] in
+      let svg = Plot.to_svg (Data.of_states [ zero ]) in
+      assert_bool "no nan" (not (contains svg "nan"));
+      assert_bool "no inf" (not (contains svg "inf"));
+      assert_equal ~printer:string_of_int 1 (count svg "<polyline") );
+
+    (* Names are text, so markup characters must be escaped. *)
+    ( "compartment names are escaped" >:: fun _ ->
+      let s0 =
+        State.create ~names:[ "a<b"; "c&d" ] ~volumes:[ 1.; 1. ] [ 1.; 1. ]
+      in
+      let svg = Plot.to_svg (Data.of_states [ s0 ]) in
+      assert_contains svg ">a&lt;b</text>";
+      assert_contains svg ">c&amp;d</text>";
+      assert_bool "raw < not present" (not (contains svg "a<b")) );
+
+    (* Colors are fixed per compartment, so there is a limit. *)
+    ( "more compartments than colors is rejected" >:: fun _ ->
+      let n = Plot.max_series + 1 in
+      let s0 =
+        State.create
+          ~names:(List.init n string_of_int)
+          ~volumes:(List.init n (fun _ -> 1.))
+          (List.init n (fun _ -> 1.))
+      in
+      raises_invalid (fun () -> Plot.to_svg (Data.of_states [ s0 ])) );
+
+    (* Write to a temporary file and read it back. *)
+    ( "save_svg writes to_svg to a file" >:: fun _ ->
+      let path = Filename.temp_file "plot" ".svg" in
+      Plot.save_svg path (series ());
+      let ic = open_in path in
+      let contents = really_input_string ic (in_channel_length ic) in
+      close_in ic;
+      Sys.remove path;
+      assert_equal ~printer:(fun s -> s) (Plot.to_svg (series ())) contents );
   ]
 
 let tests =
@@ -258,6 +414,7 @@ let tests =
          "State.update" >::: update_tests;
          "State with Engine" >::: engine_tests;
          "Data" >::: data_tests;
+         "Plot" >::: plot_tests;
        ]
 
 let _ = run_test_tt_main tests
