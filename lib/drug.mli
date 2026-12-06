@@ -1,4 +1,4 @@
-type nuetral_drug = {
+type neutral_drug = {
   log_p : float;
   plasma_unbound_fraction : float;
 }
