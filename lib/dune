@@ -1,6 +1,6 @@
 (library
  (name cs3110_project)
- (modules dynamics engine organ patient state data rdkit drug)
+ (modules dynamics engine organ patient state data rdkit drug plot)
  (libraries unix csv))
 
 (library

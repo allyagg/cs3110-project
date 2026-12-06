@@ -4,6 +4,7 @@ open Cs3110_project
 
 let eps = 1e-9
 let cmp_float a b = Float.abs (a -. b) <= eps
+
 let assert_float ?msg expected actual =
   assert_equal ?msg ~cmp:cmp_float ~printer:string_of_float expected actual
 
@@ -21,104 +22,120 @@ let raises_invalid f =
 let two () =
   State.create ~names:[ "blood"; "liver" ] ~volumes:[ 5.; 2. ] [ 100.; 0. ]
 
-(* ---------- State: construction ---------- *)
+(* State Construction Tests *)
 
 let create_tests =
   [
-    ( "create starts at time 0 with nothing eliminated" >:: fun _ ->
+    (* Check that a new state starts at time 0 with no eliminated drug
+       and preserves the supplied compartment information. *)
+    ( "create initializes state correctly" >:: fun _ ->
       let s = two () in
       assert_float 0. (State.time s);
       assert_float 0. (State.eliminated s);
       assert_equal ~printer:string_of_int 2 (State.size s);
       assert_equal [ "blood"; "liver" ] (State.names s);
       assert_floats [| 100.; 0. |] (State.amounts s) );
-    ( "create rejects empty lists" >:: fun _ ->
-      raises_invalid (fun () -> State.create ~names:[] ~volumes:[] []) );
-    ( "create rejects mismatched lengths" >:: fun _ ->
+
+    (* Each compartment needs a unique name, volume, and drug amount. *)
+    ( "create rejects invalid compartment configurations" >:: fun _ ->
+      raises_invalid (fun () ->
+          State.create ~names:[] ~volumes:[] []);
       raises_invalid (fun () ->
           State.create ~names:[ "a"; "b" ] ~volumes:[ 1. ] [ 0.; 0. ]);
       raises_invalid (fun () ->
-          State.create ~names:[ "a" ] ~volumes:[ 1. ] [ 0.; 0. ]) );
-    ( "create rejects duplicate names" >:: fun _ ->
+          State.create ~names:[ "a" ] ~volumes:[ 1. ] [ 0.; 0. ]);
       raises_invalid (fun () ->
           State.create ~names:[ "a"; "a" ] ~volumes:[ 1.; 1. ] [ 0.; 0. ]) );
-    ( "create rejects zero, negative, and non-finite volumes" >:: fun _ ->
+
+    (* Volumes must be positive and finite. Drug amounts can be zero,
+       since some compartments may not initially contain any drug. *)
+    ( "create validates volumes and amounts" >:: fun _ ->
       List.iter
         (fun v ->
           raises_invalid (fun () ->
               State.create ~names:[ "a" ] ~volumes:[ v ] [ 1. ]))
-        [ 0.; -1.; Float.infinity; Float.nan ] );
-    ( "create rejects negative and non-finite amounts" >:: fun _ ->
+        [ 0.; -1.; Float.infinity; Float.nan ];
       List.iter
         (fun a ->
           raises_invalid (fun () ->
               State.create ~names:[ "a" ] ~volumes:[ 1. ] [ a ]))
-        [ -1.; Float.infinity; Float.nan ] );
-    ( "create accepts a zero amount" >:: fun _ ->
+        [ -1.; Float.infinity; Float.nan ];
       let s = State.create ~names:[ "a" ] ~volumes:[ 1. ] [ 0. ] in
       assert_float 0. (State.total_in_body s) );
   ]
 
-(* ---------- State: queries ---------- *)
+(* State Query Tests *)
 
 let query_tests =
   [
-    ( "index_of finds each compartment" >:: fun _ ->
+    (* Check that compartment names correspond to the correct indices
+       and that looking up an unknown compartment raises Not_found. *)
+    ( "index_of finds compartments" >:: fun _ ->
       let s = two () in
       assert_equal ~printer:string_of_int 0 (State.index_of "blood" s);
-      assert_equal ~printer:string_of_int 1 (State.index_of "liver" s) );
-    ( "index_of raises Not_found for an unknown name" >:: fun _ ->
-      assert_raises Not_found (fun () -> State.index_of "kidney" (two ())) );
-    ( "concentrations are amount / volume" >:: fun _ ->
+      assert_equal ~printer:string_of_int 1 (State.index_of "liver" s);
+      assert_raises Not_found (fun () -> State.index_of "kidney" s) );
+
+    (* Concentration is calculated by dividing amount by volume.
+       Total mass should include drug remaining in the body and drug
+       that has already been eliminated. *)
+    ( "concentration and mass calculations" >:: fun _ ->
       let s =
         State.create ~names:[ "blood"; "liver" ] ~volumes:[ 5.; 2. ]
           [ 100.; 30. ]
       in
-      assert_floats [| 20.; 15. |] (State.concentrations s) );
-    ( "total_mass is in-body plus eliminated" >:: fun _ ->
-      let s = State.update ~time:1. ~eliminated:10. [| 60.; 30. |] (two ()) in
+      assert_floats [| 20.; 15. |] (State.concentrations s);
+      let s =
+        State.update ~time:1. ~eliminated:10. [| 60.; 30. |] (two ())
+      in
       assert_float 90. (State.total_in_body s);
       assert_float 100. (State.total_mass s) );
   ]
 
-(* ---------- State: update and immutability ---------- *)
+(* State Update and Immutability Tests *)
 
 let update_tests =
   [
-    ( "update sets time, eliminated, and amounts" >:: fun _ ->
-      let s = State.update ~time:0.5 ~eliminated:2. [| 70.; 28. |] (two ()) in
-      assert_float 0.5 (State.time s);
-      assert_float 2. (State.eliminated s);
-      assert_floats [| 70.; 28. |] (State.amounts s);
-      assert_equal [ "blood"; "liver" ] (State.names s) );
-    ( "update leaves the original state unchanged" >:: fun _ ->
+    (* An update should return a new state with the updated values
+       while leaving the original state unchanged. It should also reject
+       an array with the wrong number of compartments. *)
+    ( "update creates a valid new state" >:: fun _ ->
       let s0 = two () in
-      let _ = State.update ~time:1. ~eliminated:5. [| 1.; 2. |] s0 in
+      let s1 =
+        State.update ~time:0.5 ~eliminated:2. [| 70.; 28. |] s0
+      in
+      assert_float 0.5 (State.time s1);
+      assert_float 2. (State.eliminated s1);
+      assert_floats [| 70.; 28. |] (State.amounts s1);
+      assert_equal [ "blood"; "liver" ] (State.names s1);
       assert_float 0. (State.time s0);
-      assert_floats [| 100.; 0. |] (State.amounts s0) );
-    ( "update rejects a length mismatch" >:: fun _ ->
+      assert_float 0. (State.eliminated s0);
+      assert_floats [| 100.; 0. |] (State.amounts s0);
       raises_invalid (fun () ->
-          State.update ~time:1. ~eliminated:0. [| 1. |] (two ())) );
-    ( "mutating the array returned by amounts does not change the state"
-    >:: fun _ ->
+          State.update ~time:1. ~eliminated:0. [| 1. |] s0) );
+
+    (* Arrays are mutable, so modifying an array passed into or returned
+       by State should not affect the stored state. *)
+    ( "state protects internal arrays from mutation" >:: fun _ ->
       let s = two () in
       let a = State.amounts s in
       a.(0) <- -999.;
-      assert_floats [| 100.; 0. |] (State.amounts s) );
-    ( "mutating the array passed to update does not change the state"
-    >:: fun _ ->
+      assert_floats [| 100.; 0. |] (State.amounts s);
+
       let input = [| 50.; 50. |] in
       let s = State.update ~time:1. ~eliminated:0. input (two ()) in
       input.(0) <- -999.;
       assert_floats [| 50.; 50. |] (State.amounts s) );
   ]
 
-(* ---------- State with Engine ---------- *)
+(* State and Engine Integration Tests *)
 
 let engine_tests =
   [
+    (* Compare the simulation against hand-calculated values for a
+       single compartment with elimination. With k = 0.5/h and
+       dt = 0.5 h, each Euler step multiplies the amount by 0.75. *)
     ( "hand-checked one-compartment elimination (Case A)" >:: fun _ ->
-      (* k = 0.5/h, dt = 0.5 h, so each step multiplies the amount by 0.75. *)
       let s0 = State.create ~names:[ "blood" ] ~volumes:[ 10. ] [ 100. ] in
       let d = Dynamics.create 1 |> Dynamics.add_elimination 0 0.5 in
       let states = Engine.run_states d s0 2. 0.5 in
@@ -130,6 +147,10 @@ let engine_tests =
       List.iter2 (fun e a -> assert_float e a)
         [ 10.; 7.5; 5.625; 4.21875; 3.1640625 ] concs;
       List.iter2 (fun e a -> assert_float e a) [ 0.; 0.5; 1.; 1.5; 2. ] times );
+
+    (* Without elimination, transferring drug between compartments
+       should not change the total amount in the body. Check this
+       at every time step over a 24-hour simulation. *)
     ( "transfers alone conserve total mass at every step" >:: fun _ ->
       let s0 =
         State.create
@@ -154,8 +175,10 @@ let engine_tests =
         states );
   ]
 
-(* ---------- Data ---------- *)
+(* Data Tests *)
 
+(* Sample time series with two states. After one hour, 60 mg remains
+   in the blood, 30 mg is in the liver, and 10 mg has been eliminated. *)
 let series () =
   let s0 = two () in
   Data.of_states
@@ -163,32 +186,51 @@ let series () =
 
 let data_tests =
   [
+    (* A valid time series must contain at least one state. *)
     ( "of_states rejects an empty list" >:: fun _ ->
       raises_invalid (fun () -> Data.of_states []) );
+
+    (* States must be in chronological order to represent the
+       progression of the simulation correctly. *)
     ( "of_states rejects decreasing times" >:: fun _ ->
       let s0 = two () in
       let s1 = State.update ~time:1. ~eliminated:0. [| 1.; 1. |] s0 in
       raises_invalid (fun () -> Data.of_states [ s1; s0 ]) );
+
+    (* All states in a simulation must use the same compartments
+       so that their values can be compared over time. *)
     ( "of_states rejects mismatched compartments" >:: fun _ ->
       let other =
         State.create ~names:[ "x"; "y" ] ~volumes:[ 1.; 1. ] [ 0.; 0. ]
       in
       raises_invalid (fun () -> Data.of_states [ two (); other ]) );
+
+    (* Check that the basic accessors return the expected number
+       of states, simulation times, and final state. *)
     ( "length, times, and final" >:: fun _ ->
       let s = series () in
       assert_equal ~printer:string_of_int 2 (Data.length s);
       assert_equal [ 0.; 1. ] (Data.times s);
       assert_float 1. (State.time (Data.final s)) );
+
+    (* Retrieve the drug amounts for a particular compartment
+       throughout the simulation and check an invalid lookup. *)
     ( "amounts_of picks one compartment over time" >:: fun _ ->
       assert_equal [ 0.; 30. ] (Data.amounts_of "liver" (series ()));
       assert_raises Not_found (fun () -> Data.amounts_of "kidney" (series ()))
     );
+
+    (* Compare the generated CSV against the expected output,
+       including column headers, amounts, and concentrations. *)
     ( "to_csv has a header and one row per state" >:: fun _ ->
       assert_equal ~printer:(fun s -> s)
         "time,blood_mg,liver_mg,blood_mg_per_l,liver_mg_per_l,eliminated_mg\n\
          0,100,0,20,0,0\n\
          1,60,30,12,15,10\n"
         (Data.to_csv (series ())) );
+
+    (* Write the CSV to a temporary file and read it back to check
+       that the saved contents match the generated CSV string. *)
     ( "save_csv writes to_csv to a file" >:: fun _ ->
       let path = Filename.temp_file "series" ".csv" in
       Data.save_csv path (series ());
@@ -197,6 +239,161 @@ let data_tests =
       close_in ic;
       Sys.remove path;
       assert_equal ~printer:(fun s -> s) (Data.to_csv (series ())) contents );
+
+    (* Concentrations are amounts over volume: blood 100/5 then 60/5,
+       liver 0/2 then 30/2. *)
+    ( "concentrations_of picks one compartment over time" >:: fun _ ->
+      assert_equal [ 20.; 12. ] (Data.concentrations_of "blood" (series ()));
+      assert_equal [ 0.; 15. ] (Data.concentrations_of "liver" (series ()));
+      assert_raises Not_found (fun () ->
+          Data.concentrations_of "kidney" (series ())) );
+
+    (* Blood peaks at the dose (t = 0); liver peaks after uptake. *)
+    ( "peak gives (tmax, cmax) per compartment" >:: fun _ ->
+      let tmax, cmax = Data.peak "blood" (series ()) in
+      assert_float 0. tmax;
+      assert_float 20. cmax;
+      let tmax, cmax = Data.peak "liver" (series ()) in
+      assert_float 1. tmax;
+      assert_float 15. cmax;
+      assert_raises Not_found (fun () -> Data.peak "kidney" (series ())) );
+
+    (* When the maximum repeats, tmax is the first time it is reached. *)
+    ( "peak keeps the earliest time on a tie" >:: fun _ ->
+      let s0 = two () in
+      let s =
+        Data.of_states
+          [
+            s0;
+            State.update ~time:1. ~eliminated:0. [| 50.; 30. |] s0;
+            State.update ~time:2. ~eliminated:0. [| 50.; 30. |] s0;
+          ]
+      in
+      let tmax, cmax = Data.peak "liver" s in
+      assert_float 1. tmax;
+      assert_float 15. cmax );
+
+    (* One-compartment decay from the MS2 validation plan: the peak is
+       the initial concentration C0 = 100 / 5 = 20 mg/L at t = 0. *)
+    ( "peak of one-compartment decay is C0 at t = 0" >:: fun _ ->
+      let s0 = State.create ~names:[ "blood" ] ~volumes:[ 5. ] [ 100. ] in
+      let d = Dynamics.create 1 |> Dynamics.add_elimination 0 0.5 in
+      let s =
+        Data.of_states (Engine.run_states d s0 10. 0.1)
+      in
+      let tmax, cmax = Data.peak "blood" s in
+      assert_float 0. tmax;
+      assert_float 20. cmax );
+
+    (* One row per compartment, in compartment order. *)
+    ( "summary_csv lists each compartment's peak" >:: fun _ ->
+      assert_equal ~printer:(fun s -> s)
+        "compartment,tmax_h,cmax_mg_per_l\nblood,0,20\nliver,1,15\n"
+        (Data.summary_csv (series ())) );
+  ]
+
+(* Plot Tests *)
+
+(* [find_from s sub i] is the first index >= [i] where [sub] occurs in [s]. *)
+let rec find_from s sub i =
+  if i + String.length sub > String.length s then None
+  else if String.sub s i (String.length sub) = sub then Some i
+  else find_from s sub (i + 1)
+
+let contains s sub = find_from s sub 0 <> None
+
+let count s sub =
+  let rec go i acc =
+    match find_from s sub i with None -> acc | Some j -> go (j + 1) (acc + 1)
+  in
+  go 0 0
+
+let assert_contains svg sub =
+  assert_bool ("missing: " ^ sub) (contains svg sub)
+
+let plot_tests =
+  [
+    (* A complete SVG document a browser can display on its own. *)
+    ( "to_svg is a standalone svg document" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_bool "starts with <svg" (String.starts_with ~prefix:"<svg" svg);
+      assert_bool "ends with </svg>" (String.ends_with ~suffix:"</svg>\n" svg);
+      assert_contains svg "xmlns=\"http://www.w3.org/2000/svg\"" );
+
+    (* One line and one legend entry per compartment. *)
+    ( "one line per compartment" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_equal ~printer:string_of_int 2 (count svg "<polyline");
+      assert_contains svg ">blood</text>";
+      assert_contains svg ">liver</text>" );
+
+    (* Hand-placed points. Axes run 0-1 h and 0-20 mg/L over the plot area
+       x = 56..520, y = 316..16. Blood: 20 -> 12 mg/L; liver: 0 -> 15 mg/L.
+       Compartment 0 (blood) gets the first color, compartment 1 the second. *)
+    ( "points are scaled to the axes, in compartment order" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      let blood = "stroke=\"#257de0\" stroke-width=\"2\" stroke-linejoin=\"round\" \
+                   stroke-linecap=\"round\" points=\"56.00,16.00 520.00,136.00\"" in
+      let liver = "stroke=\"#f47230\" stroke-width=\"2\" stroke-linejoin=\"round\" \
+                   stroke-linecap=\"round\" points=\"56.00,316.00 520.00,91.00\"" in
+      assert_contains svg blood;
+      assert_contains svg liver;
+      assert_bool "blood before liver"
+        (Option.get (find_from svg blood 0) < Option.get (find_from svg liver 0)) );
+
+    (* Axis titles carry units; round tick labels span the data. *)
+    ( "axes are labeled with units and round ticks" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_contains svg ">Time (h)</text>";
+      assert_contains svg ">Concentration (mg/L)</text>";
+      List.iter
+        (fun v -> assert_contains svg (">" ^ v ^ "</text>"))
+        [ "0"; "5"; "10"; "15"; "20"; "0.2"; "0.4"; "1" ] );
+
+    (* Hovering a line names its compartment's peak. *)
+    ( "each line has a peak tooltip" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_contains svg "<title>blood: peak 20 mg/L at 0 h</title>";
+      assert_contains svg "<title>liver: peak 15 mg/L at 1 h</title>" );
+
+    (* A single time point and an all-zero series still give finite axes. *)
+    ( "degenerate series do not divide by zero" >:: fun _ ->
+      let zero = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 0. ] in
+      let svg = Plot.to_svg (Data.of_states [ zero ]) in
+      assert_bool "no nan" (not (contains svg "nan"));
+      assert_bool "no inf" (not (contains svg "inf"));
+      assert_equal ~printer:string_of_int 1 (count svg "<polyline") );
+
+    (* Names are text, so markup characters must be escaped. *)
+    ( "compartment names are escaped" >:: fun _ ->
+      let s0 =
+        State.create ~names:[ "a<b"; "c&d" ] ~volumes:[ 1.; 1. ] [ 1.; 1. ]
+      in
+      let svg = Plot.to_svg (Data.of_states [ s0 ]) in
+      assert_contains svg ">a&lt;b</text>";
+      assert_contains svg ">c&amp;d</text>";
+      assert_bool "raw < not present" (not (contains svg "a<b")) );
+
+    (* Colors are fixed per compartment, so there is a limit. *)
+    ( "more compartments than colors is rejected" >:: fun _ ->
+      let n = Plot.max_series + 1 in
+      let s0 =
+        State.create
+          ~names:(List.init n string_of_int)
+          ~volumes:(List.init n (fun _ -> 1.))
+          (List.init n (fun _ -> 1.))
+      in
+      raises_invalid (fun () -> Plot.to_svg (Data.of_states [ s0 ])) );
+
+    (* Write to a temporary file and read it back. *)
+    ( "save_svg writes to_svg to a file" >:: fun _ ->
+      let path = Filename.temp_file "plot" ".svg" in
+      Plot.save_svg path (series ());
+      let ic = open_in path in
+      let contents = really_input_string ic (in_channel_length ic) in
+      close_in ic;
+      Sys.remove path;
+      assert_equal ~printer:(fun s -> s) (Plot.to_svg (series ())) contents );
   ]
 
 let tests =
@@ -207,6 +404,7 @@ let tests =
          "State.update" >::: update_tests;
          "State with Engine" >::: engine_tests;
          "Data" >::: data_tests;
+         "Plot" >::: plot_tests;
        ]
 
 let _ = run_test_tt_main tests

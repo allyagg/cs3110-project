@@ -29,6 +29,19 @@ let amounts_of name s =
   let i = State.index_of name (List.hd s) in
   List.map (fun st -> (State.amounts st).(i)) s
 
+let concentrations_of name s =
+  let i = State.index_of name (List.hd s) in
+  List.map (fun st -> (State.concentrations st).(i)) s
+
+let peak name s =
+  match List.combine (times s) (concentrations_of name s) with
+  | [] -> assert false (* RI: s is non-empty *)
+  | first :: rest ->
+      (* Strict [>] keeps the earliest time when the maximum repeats. *)
+      List.fold_left
+        (fun ((_, best) as acc) ((_, c) as p) -> if c > best then p else acc)
+        first rest
+
 let to_csv s =
   let names = State.names (List.hd s) in
   let f = Printf.sprintf "%g" in
@@ -44,6 +57,17 @@ let to_csv s =
     @ [ f (State.eliminated st) ]
   in
   String.concat "\n" (List.map (String.concat ",") (header :: List.map row s))
+  ^ "\n"
+
+let summary_csv s =
+  let f = Printf.sprintf "%g" in
+  let row name =
+    let tmax, cmax = peak name s in
+    String.concat "," [ name; f tmax; f cmax ]
+  in
+  String.concat "\n"
+    ("compartment,tmax_h,cmax_mg_per_l"
+    :: List.map row (State.names (List.hd s)))
   ^ "\n"
 
 let save_csv path s =
