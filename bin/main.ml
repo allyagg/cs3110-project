@@ -24,17 +24,11 @@ let compartment_name = function
   | Organ.Remaining_tissues -> "remaining_tissues"
 
 (** [build_model ~hepatic_cl ~renal_cl ~dose_mg patient] turns a {!Patient.t} into
-    [(dynamics, initial_state, max_step_h)] for the four-compartment model in
+    [(dynamics, initial_state)] for the four-compartment model in
     {!Organ.compartment_order}. Each organ is perfusion limited and exchanges
-    drug with blood only. With organ blood flow [q] (L/h), organ volume [v] (L),
-    partition coefficient [kp], and blood volume [vb]:
-    - blood to organ: [q /. vb]
-    - organ to blood: [q /. (v *. kp)]
-    - elimination from an organ with clearance [cl] (L/h): [cl /. (v *. kp)]
-
-    The whole dose starts in blood. [max_step_h] is the largest Euler step that
-    keeps every amount non-negative: 1 over the fastest rate at which drug
-    leaves any compartment. *)
+    drug with blood only ({!Dynamics.add_perfusion}); organs with hepatic or
+    renal clearance also eliminate drug ({!Dynamics.add_clearance}). The whole
+    dose starts in blood. *)
 let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
   let order = Organ.compartment_order in
   let index c =
@@ -60,8 +54,6 @@ let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
     | Organ.Hepatic -> hepatic_cl
     | Organ.Renal -> renal_cl
   in
-  let n = List.length order in
-  let out_rate = Array.make n 0. in
   let dynamics =
     List.fold_left
       (fun d c ->
@@ -69,20 +61,16 @@ let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
         | None -> d
         | Some organ ->
             let i = index c in
-            let q = flow_fraction c *. cardiac_output in
-            let v_kp =
-              Organ.volume_l organ *. Organ.partition_coefficient organ
-            in
-            let to_organ = q /. blood_volume in
-            let to_blood = q /. v_kp in
-            let elim = clearance organ /. v_kp in
-            out_rate.(blood) <- out_rate.(blood) +. to_organ;
-            out_rate.(i) <- out_rate.(i) +. to_blood +. elim;
+            let organ_volume = Organ.volume_l organ in
+            let kp = Organ.partition_coefficient organ in
             d
-            |> Dynamics.add_transfer ~from_:blood ~to_:i to_organ
-            |> Dynamics.add_transfer ~from_:i ~to_:blood to_blood
-            |> Dynamics.add_elimination i elim)
-      (Dynamics.create n) order
+            |> Dynamics.add_perfusion ~blood ~organ:i
+                 ~flow:(flow_fraction c *. cardiac_output)
+                 ~blood_volume ~organ_volume ~kp
+            |> Dynamics.add_clearance ~organ:i ~clearance:(clearance organ)
+                 ~organ_volume ~kp)
+      (Dynamics.create (List.length order))
+      order
   in
   let volume c =
     match Patient.organ_of patient c with
@@ -95,26 +83,19 @@ let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
       ~volumes:(List.map volume order)
       (List.map (fun c -> if c = Organ.Blood then dose_mg else 0.) order)
   in
-  let fastest = Array.fold_left max 0. out_rate in
-  (dynamics, initial, if fastest > 0. then 1. /. fastest else Float.infinity)
+  (dynamics, initial)
 
-(** Runs {!Engine.run} and wraps each point as a {!State.t}. Eliminated drug is
-    the dose minus what is still in the body, which is exact because transfers
-    conserve mass. *)
-let run_model ~duration_h ~step_h (dynamics, initial, max_step_h) =
+(** Runs the model with {!Engine.run_states}. Raises [Invalid_argument] if
+    [step_h] is larger than {!Dynamics.max_stable_step}, since a larger Euler
+    step would drive some amounts negative. *)
+let run_model ~duration_h ~step_h (dynamics, initial) =
+  let max_step_h = Dynamics.max_stable_step dynamics in
   if step_h > max_step_h then
     invalid_arg
       (Printf.sprintf
-         "Time step is too large for a stable Euler step with this patient. \
-          Use %.3g h or less."
+         "Time step is too large for a stable Euler step with this patient.           Use %.3g h or less."
          max_step_h);
-  let dose = State.total_in_body initial in
-  Engine.run dynamics (State.amounts initial) duration_h step_h
-  |> List.map (fun (time, amounts) ->
-         let in_body = Array.fold_left ( +. ) 0. amounts in
-         State.update ~time ~eliminated:(max 0. (dose -. in_body)) amounts
-           initial)
-  |> Data.of_states
+  Engine.run_states dynamics initial duration_h step_h |> Data.of_states
 
 (* ------------------------------------------------------------------ *)
 (* Coordination: GUI config -> Patient -> model -> Engine -> Data      *)

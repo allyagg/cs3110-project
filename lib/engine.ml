@@ -62,25 +62,29 @@ let run dynamics initial_amounts duration step_size =
 
 (* Run the simulation while preserving the State snapshot representation. *)
 let run_states dynamics initial_state duration step_size =
-  let initial_amounts = State.amounts initial_state in
-  let trajectory = run dynamics initial_amounts duration step_size in
-  let _, states, _ =
-    List.fold_left
-      (fun (previous, states, eliminated) (time, amounts) ->
-        let previous_amounts =
-          match states with
-          | state :: _ -> State.amounts state
-          | [] -> previous
-        in
-        let before =
-          Array.fold_left ( +. ) 0. previous_amounts
-        in
-        let after = Array.fold_left ( +. ) 0. amounts in
-        let eliminated = eliminated +. max 0. (before -. after) in
-        let state =
-          State.update ~time ~eliminated amounts initial_state
-        in
-        (amounts, state :: states, eliminated))
-      (initial_amounts, [], 0.) trajectory
+  if State.size initial_state <> Dynamics.size dynamics then
+    invalid_arg "Engine.run_states: State and Dynamics sizes differ";
+  let trajectory =
+    run dynamics (State.amounts initial_state) duration step_size
   in
-  List.rev states
+  (* Each Euler step removes [dt *. elimination_rate] from the body, using the
+     amounts at the start of the step, so accumulate exactly that. *)
+  let rec snapshots previous acc = function
+    | [] -> List.rev acc
+    | (time, amounts) :: rest ->
+        let dt = time -. State.time previous in
+        let eliminated =
+          State.eliminated previous
+          +. dt *. Dynamics.elimination_rate dynamics (State.amounts previous)
+        in
+        let state = State.update ~time ~eliminated amounts previous in
+        snapshots state (state :: acc) rest
+  in
+  match trajectory with
+  | [] -> []
+  | (time, amounts) :: rest ->
+      let first =
+        State.update ~time ~eliminated:(State.eliminated initial_state) amounts
+          initial_state
+      in
+      snapshots first [ first ] rest
