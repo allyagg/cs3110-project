@@ -23,11 +23,6 @@ type tissue = {
   clearance : clearance;
 }
 
-type neutral_drug = {
-  log_p : float;
-  plasma_unbound_fraction : float;
-}
-
 type t = {
   tissue : tissue;
   volume_l : float;
@@ -69,7 +64,7 @@ let lipid_partition p lipids =
   (p *. lipids.neutral_lipid_fraction)
   +. (((0.3 *. p) +. 0.7) *. lipids.neutral_phospholipid_fraction)
 
-let partition_predictor plasma_lipids drug =
+let partition_predictor plasma_lipids (drug : Drug.neutral_drug) =
   check_lipids 0. plasma_lipids;
   let fu = drug.plasma_unbound_fraction in
   check_positive "plasma unbound fraction" fu;
@@ -122,24 +117,25 @@ let log_p_of_smiles smiles =
       in
       if Sys.command cmd <> 0 then
         invalid_arg
-          "Organ: could not compute logP (invalid SMILES, or python3/RDKit \
-           is unavailable)";
+          "Organ: could not compute logP (invalid SMILES, or python3/RDKit is \
+           unavailable)";
       let ic = open_in out in
       let line =
-        Fun.protect ~finally:(fun () -> close_in_noerr ic) (fun () ->
-            input_line ic)
+        Fun.protect
+          ~finally:(fun () -> close_in_noerr ic)
+          (fun () -> input_line ic)
       in
       match float_of_string_opt (String.trim line) with
       | Some v when Float.is_finite v -> v
       | _ -> invalid_arg "Organ: unreadable logP output from RDKit")
 
-(** Step 2: tissue_data.csv, one row per tissue with columns
-    [Tissue, neutral lipid composition, phospholipid composition,
-    water fraction, volume basis, lipoprotein ratio]. Lipid and water values are fractions of
-    tissue volume (0 to 1); volume basis is L per kg body weight. Headers are
-    matched ignoring case, spaces and underscores, so column order does not
-    matter. If a tissue repeats, the first row wins. *)
 type tissue_table = (string, float * float * float * float * float) Hashtbl.t
+(** Step 2: tissue_data.csv, one row per tissue with columns
+    [Tissue, neutral lipid composition, phospholipid composition, water
+     fraction, volume basis, lipoprotein ratio]. Lipid and water values are
+    fractions of tissue volume (0 to 1); volume basis is L per kg body weight.
+    Headers are matched ignoring case, spaces and underscores, so column order
+    does not matter. If a tissue repeats, the first row wins. *)
 
 let normalize s =
   String.lowercase_ascii s |> String.to_seq
@@ -171,15 +167,17 @@ let load_tissue_table path : tissue_table =
       let table = Hashtbl.create 8 in
       List.iter
         (fun row ->
-          if List.length row > List.fold_left max 0 [ ti; ni; pi; wi; vi; li ] then
+          if List.length row > List.fold_left max 0 [ ti; ni; pi; wi; vi; li ]
+          then
             let get i = String.trim (List.nth row i) in
             let num i =
               match float_of_string_opt (get i) with
               | Some x -> x
               | None ->
                   invalid_arg
-                    (Printf.sprintf "Organ: tissue data for %S has a bad number %S"
-                       (get ti) (get i))
+                    (Printf.sprintf
+                       "Organ: tissue data for %S has a bad number %S" (get ti)
+                       (get i))
             in
             let key = String.lowercase_ascii (get ti) in
             if key <> "" && not (Hashtbl.mem table key) then

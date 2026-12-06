@@ -1,9 +1,8 @@
-(* AF: [{ blood_volume_l; blood_flow_l_per_h; organs }] is a patient whose
-   blood volume is [blood_volume_l] L, whose cardiac output is
-   [blood_flow_l_per_h] L/h, and whose organ [organ_order.(i)] is
-   [organs.(i)]. Blood is not in the array.
-   RI: volumes and flows are finite and positive; [organs] has one entry per
-   element of [organ_order], in that order. *)
+(* AF: [{ blood_volume_l; blood_flow_l_per_h; organs }] is a patient whose blood
+   volume is [blood_volume_l] L, whose cardiac output is [blood_flow_l_per_h]
+   L/h, and whose organ [organ_order.(i)] is [organs.(i)]. Blood is not in the
+   array. RI: volumes and flows are finite and positive; [organs] has one entry
+   per element of [organ_order], in that order. *)
 type t = {
   blood_volume_l : float;
   blood_flow_l_per_h : float;
@@ -36,8 +35,8 @@ let compute_blood_flow_l_per_h ~sex ~heart_rate_bpm =
   in
   heart_rate_bpm *. stroke_volume_l *. 60.
 
-(* Each organ: display name, row name in tissue_data.csv, clearance type.
-   Same order as [organ_order]. *)
+(* Each organ: display name, row name in tissue_data.csv, clearance type. Same
+   order as [organ_order]. *)
 let organ_rows =
   [
     ("liver", "liver", Organ.Hepatic);
@@ -54,7 +53,7 @@ let configure ?(plasma_unbound_fraction = 1.0)
   let log_p = Organ.log_p_of_smiles smiles in
   let predict =
     Organ.partition_predictor plasma_lipids
-      { Organ.log_p; plasma_unbound_fraction }
+      { Drug.log_p; plasma_unbound_fraction }
   in
   let table = Organ.load_tissue_table tissue_data_path in
   let build (name, csv_name, clearance) =
