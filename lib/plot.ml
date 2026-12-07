@@ -13,8 +13,11 @@ let plot_h = height -. margin_top -. margin_bottom
    its color across runs. Text uses the text inks, never a series color. *)
 let series_colors =
   [|
-    "#257de0"; "#f47230"; "#00b894"; "#f2a600";
-    "#ee7fac"; "#008a17"; "#6a4ce2"; "#ec4647";
+    "#9b1b30" (* blood: dark red *);
+    "#e8711a" (* liver: orange *);
+    "#e0b000" (* kidneys: golden yellow, dark enough to read on white *);
+    "#1f3a68" (* remaining tissues: navy *);
+    "#ee7fac"; "#008a17"; "#6a4ce2"; "#00b894";
   |]
 
 let max_series = Array.length series_colors

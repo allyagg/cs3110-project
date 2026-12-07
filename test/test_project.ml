@@ -335,9 +335,9 @@ let plot_tests =
        gets the first color, compartment 1 the second. *)
     ( "points are scaled to the axes, in compartment order" >:: fun _ ->
       let svg = Plot.to_svg (series ()) in
-      let blood = "stroke=\"#257de0\" stroke-width=\"2\" stroke-linejoin=\"round\" \
+      let blood = "stroke=\"#9b1b30\" stroke-width=\"2\" stroke-linejoin=\"round\" \
                    stroke-linecap=\"round\" points=\"56.00,225.69 490.00,292.25\"" in
-      let liver = "stroke=\"#f47230\" stroke-width=\"2\" stroke-linejoin=\"round\" \
+      let liver = "stroke=\"#e8711a\" stroke-width=\"2\" stroke-linejoin=\"round\" \
                    stroke-linecap=\"round\" points=\"490.00,263.17\"" in
       assert_contains svg blood;
       assert_contains svg liver;
