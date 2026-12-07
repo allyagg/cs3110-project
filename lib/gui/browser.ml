@@ -79,10 +79,47 @@ let show_plot svg =
   apply_scale ();
   List.iter (fun (b, _) -> b##.disabled := Js._false) (scale_buttons ())
 
-let max_table_rows = 200
+let initial_table_rows = 5
+let table_page_size = 50
+let table_rows = ref []
+let rendered_table_rows = ref 0
+
+(** [append_table_rows count] appends up to [count] more prepared result rows to
+    the table, then updates the expansion button for the remaining rows. *)
+let append_table_rows count =
+  let doc = Dom_html.document in
+  let body = element "result-body" in
+  let start = !rendered_table_rows in
+  let stop = min (List.length !table_rows) (start + count) in
+  List.iteri
+    (fun i cells ->
+      if i >= start && i < stop then (
+        let row = Dom_html.createTr doc in
+        List.iter
+          (fun text ->
+            let cell = Dom_html.createTd doc in
+            cell##.textContent := Js.some (Js.string text);
+            Dom.appendChild row cell)
+          cells;
+        Dom.appendChild body row))
+    !table_rows;
+  rendered_table_rows := stop;
+  let more = button "table-more" in
+  if stop < List.length !table_rows then (
+    let remaining = List.length !table_rows - stop in
+    more##.textContent :=
+      Js.some
+        (Js.string
+           (Printf.sprintf "View %d more rows" (min table_page_size remaining)));
+    more##removeAttribute (Js.string "hidden"))
+  else if List.length !table_rows > initial_table_rows then (
+    more##.textContent := Js.some (Js.string "Show first 5 rows");
+    more##removeAttribute (Js.string "hidden"))
+  else more##setAttribute (Js.string "hidden") (Js.string "")
 
 (** Fill the results table with the time and concentration (mg/L) columns of
-    [csv], showing at most [max_table_rows] evenly spaced rows plus the last. *)
+    [csv], initially showing the first five time points. More rows are appended
+    in batches when the user expands the table. *)
 let show_results csv =
   let doc = Dom_html.document in
   let rows =
@@ -101,14 +138,11 @@ let show_results csv =
         |> List.map fst
       in
       let pick row = List.filteri (fun i _ -> List.mem i keep) row in
-      let tr tag cells =
+      let tr cells =
         let row = Dom_html.createTr doc in
         List.iter
           (fun text ->
-            let cell =
-              if tag = "th" then Dom_html.createTh doc
-              else Dom_html.createTd doc
-            in
+            let cell = Dom_html.createTh doc in
             cell##.textContent := Js.some (Js.string text);
             Dom.appendChild row cell)
           cells;
@@ -117,20 +151,13 @@ let show_results csv =
       let head = element "result-head" and body = element "result-body" in
       head##.innerHTML := Js.string "";
       body##.innerHTML := Js.string "";
-      Dom.appendChild head (tr "th" (pick header));
+      Dom.appendChild head (tr (pick header));
       let n = List.length data in
-      let every = max 1 (n / max_table_rows) in
-      List.iteri
-        (fun i row ->
-          if i mod every = 0 || i = n - 1 then
-            Dom.appendChild body (tr "td" (pick row)))
-        data;
+      table_rows := List.map pick data;
+      rendered_table_rows := 0;
+      append_table_rows initial_table_rows;
       set_text "result-note"
-        (Printf.sprintf
-           "%d time points%s. The full time series data of the concentration is located in data/time_series_data.csv."
-           n
-           (if every = 1 then ""
-            else Printf.sprintf " (table shows 1 row in %d)" every))
+        (Printf.sprintf "%d time points. The full time series is saved to data/time_series_data.csv." n)
 
 let main () =
   let* _ = Lwt_js_events.onload () in
@@ -146,6 +173,15 @@ let main () =
               apply_scale ();
               Lwt.return_unit)))
     (scale_buttons ());
+  let more = button "table-more" in
+  Lwt.async (fun () ->
+      Lwt_js_events.clicks more (fun _ _ ->
+          if !rendered_table_rows >= List.length !table_rows then (
+            (element "result-body")##.innerHTML := Js.string "";
+            rendered_table_rows := 0;
+            append_table_rows initial_table_rows)
+          else append_table_rows table_page_size;
+          Lwt.return_unit));
   set_text "status" "Ready. Fill in the fields, then click Run.";
   let rec wait_for_run () =
     let* _ = Lwt_js_events.click run in
