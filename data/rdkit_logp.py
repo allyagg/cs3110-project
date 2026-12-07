@@ -2,8 +2,7 @@ import sys
 from rdkit import Chem
 from rdkit.Chem import Crippen
 
-# ASK JULIA ABOUT THIS! Used AI to explain what RDKIT actually is and how it would look to
-# have a crossover from a Python module to OCAML, but need to confirm this is entirely correct
+# RDKit python integration using RDkit package, called then from the rdkit Ocaml file
 def main():
     if len(sys.argv) != 2:
         print("Need at least one SMILES argument", file=sys.stderr)
