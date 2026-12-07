@@ -23,6 +23,9 @@ let series_colors =
 let max_series = Array.length series_colors
 let surface = "#ffffff"
 let grid = "#e5e5e5"
+
+(* Minor gridlines: fainter than [grid], so the data lines stay dominant. *)
+let minor_grid = "#f3f3f3"
 let text_primary = "#191919"
 let text_secondary = "#666666"
 
@@ -56,6 +59,30 @@ let ticks lo hi =
     (int_of_float (last -. first) + 1)
     (fun i -> (first +. float_of_int i) *. step)
 
+(* Time-axis steps (h), from fine to coarse. [time_ticks] picks the finest
+   that gives at most [max_time_intervals] intervals, so the 2 h view gets a
+   tick every 0.25 h and a 24 h run one every 2 h. *)
+let time_steps = [ 0.01; 0.02; 0.05; 0.1; 0.25; 0.5; 1.; 2.; 3.; 6.; 12.; 24. ]
+let max_time_intervals = 12.
+
+(* [time_ticks lo hi] is evenly spaced time ticks from the multiple of the
+   chosen step at or below [lo] to the one at or above [hi]. Runs too long
+   for every step in [time_steps] fall back to {!ticks}. *)
+let time_ticks lo hi =
+  let hi = if hi <= lo then lo +. 1. else hi in
+  match
+    List.find_opt
+      (fun step -> (hi -. lo) /. step <= max_time_intervals +. 1e-9)
+      time_steps
+  with
+  | None -> ticks lo hi
+  | Some step ->
+      let first = floor ((lo /. step) +. 1e-9)
+      and last = ceil ((hi /. step) -. 1e-9) in
+      List.init
+        (int_of_float (last -. first) + 1)
+        (fun i -> (first +. float_of_int i) *. step)
+
 (* [log_ticks lo hi] is the powers of ten from the one at or below [lo] to the
    one at or above [hi], spanning at least one decade and at most
    [max_decades]. Requires [0 < lo <= hi]. *)
@@ -69,6 +96,17 @@ let log_ticks lo hi =
   List.init
     (int_of_float (top -. bottom) + 1)
     (fun i -> 10. ** (bottom +. float_of_int i))
+
+(* Minor gridline values. Log axis: 2-9 times each power of ten in [yt]
+   except the top one. Linear axis: halfway between consecutive ticks. *)
+let log_minor yt =
+  List.concat_map
+    (fun p -> List.init 8 (fun k -> p *. float_of_int (k + 2)))
+    (List.filteri (fun i _ -> i < List.length yt - 1) yt)
+
+let rec linear_minor = function
+  | a :: (b :: _ as rest) -> ((a +. b) /. 2.) :: linear_minor rest
+  | _ -> []
 
 (* Legend and tooltip text: "remaining_tissue" reads as "remaining tissue". *)
 let display_name n = String.map (fun c -> if c = '_' then ' ' else c) n
@@ -163,7 +201,7 @@ let to_svg s =
   let panel cls n =
     let ta = Array.sub all_times 0 n in
     let columns = List.map (fun ca -> Array.sub ca 0 n) all_columns in
-    let xt = ticks ta.(0) ta.(n - 1) in
+    let xt = time_ticks ta.(0) ta.(n - 1) in
     let x0 = List.hd xt and x1 = last xt in
     let sx t = margin_left +. ((t -. x0) /. (x1 -. x0) *. plot_w) in
     let all = List.concat_map Array.to_list columns in
@@ -186,11 +224,21 @@ let to_svg s =
       fun c -> to_y ((c -. y0) /. (y1 -. y0))
     in
     let drawn = sample_indices ta columns in
-    (* [layer cls yt sy title keep] draws one y scale: its gridlines, tick
-       labels, axis title, and a line per compartment through the drawn
-       points whose concentration satisfies [keep]. *)
-    let layer cls yt sy title keep =
+    (* [layer cls yt minor sy title keep] draws one y scale: a faint gridline
+       at each [minor] value, a light gridline and label at each tick in
+       [yt], the axis title, and a line per compartment through the drawn
+       points whose concentration satisfies [keep]. Minor lines go first so
+       the tick lines sit on top of them. *)
+    let layer cls yt minor sy title keep =
       add "<g class=\"%s\">\n" cls;
+      List.iter
+        (fun v ->
+          let y = sy v in
+          add
+            "<line x1=\"%.2f\" y1=\"%.2f\" x2=\"%.2f\" y2=\"%.2f\" \
+             stroke=\"%s\" stroke-width=\"1\"/>\n"
+            margin_left y (margin_left +. plot_w) y minor_grid)
+        minor;
       List.iter
         (fun v ->
           let y = sy v in
@@ -232,9 +280,9 @@ let to_svg s =
     (* Log points below the axis (zero, or decayed past its bottom) are left
        out; the linear axis starts at zero, so it shows every point. *)
     let log_bottom = List.hd log_yt in
-    layer "pbpk-scale-log" log_yt log_sy "Concentration (mg/L, log)" (fun c ->
+    layer "pbpk-scale-log" log_yt (log_minor log_yt) log_sy "Concentration (mg/L, log)" (fun c ->
         c >= log_bottom);
-    layer "pbpk-scale-linear" lin_yt lin_sy "Concentration (mg/L)" (fun _ ->
+    layer "pbpk-scale-linear" lin_yt (linear_minor lin_yt) lin_sy "Concentration (mg/L)" (fun _ ->
         true);
     List.iter
       (fun v ->

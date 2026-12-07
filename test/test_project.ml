@@ -478,13 +478,13 @@ let plot_tests =
             (Printf.sprintf "%d points drawn" pts)
             (pts > 100 && pts <= Plot.max_points + 2))
         polylines;
-      (* First and last steps: the axis runs 0-25 h, so x = 56 at 0 h and
-         x = 56 + 434 * 24 / 25 at 24 h (checked on liver: blood has decayed
-         below the log axis by then). *)
+      (* First and last steps: the axis runs 0-24 h (a tick every 2 h), so
+         x = 56 at 0 h and x = 490 at 24 h (checked on liver: blood has
+         decayed below the log axis by then). *)
       assert_contains (List.hd polylines) "points=\"56.00,";
-      assert_contains (List.nth polylines 1) " 472.64,";
-      (* Liver's peak at 14 h: x = 56 + 434 * 14 / 25. *)
-      assert_contains (List.nth polylines 1) "299.04,";
+      assert_contains (List.nth polylines 1) " 490.00,";
+      (* Liver's peak at 14 h: x = 56 + 434 * 14 / 24. *)
+      assert_contains (List.nth polylines 1) "309.17,";
       assert_contains svg "<title>liver: peak 50 mg/L at 14 h</title>";
       assert_equal ~printer:string_of_int n (Data.length d) );
 
@@ -554,6 +554,57 @@ let plot_tests =
       in
       assert_bool "exactly 2 h has no early view"
         (not (contains (Plot.to_svg two_h) "<g class=\"pbpk-range-early\">")) );
+
+    (* Time ticks adapt to the range shown: every 2 h over a 24 h run, and
+       every 0.25 h in its first-2-hours view. *)
+    ( "time ticks adapt to the visible range" >:: fun _ ->
+      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 100. ] in
+      let states =
+        List.init 97 (fun i ->
+            if i = 0 then s0
+            else
+              State.update ~time:(float_of_int i *. 0.25) ~eliminated:0.
+                [| 100. *. exp (-.float_of_int i /. 10.) |] s0)
+      in
+      let svg = Plot.to_svg (Data.of_states states) in
+      let x_labels part =
+        String.split_on_char '<' part
+        |> List.filter_map (fun el ->
+               if String.starts_with ~prefix:"text" el
+                  && contains el "y=\"334.00\" text-anchor=\"middle\""
+               then Some (List.nth (String.split_on_char '>' el) 1)
+               else None)
+      in
+      let i = Option.get (find_from svg "<g class=\"pbpk-range-early\">" 0) in
+      let full = String.sub svg 0 i
+      and early = String.sub svg i (String.length svg - i) in
+      assert_equal ~printer:(String.concat " ")
+        [ "0"; "2"; "4"; "6"; "8"; "10"; "12"; "14"; "16"; "18"; "20"; "22"; "24" ]
+        (x_labels full);
+      assert_equal ~printer:(String.concat " ")
+        [ "0"; "0.25"; "0.5"; "0.75"; "1"; "1.25"; "1.5"; "1.75"; "2" ]
+        (x_labels early) );
+
+    (* Faint minor gridlines: 2-9 per decade on the log axis, halfway between
+       ticks on the linear one. The series' log axis is 10-100 mg/L (one
+       decade, so 8 minor lines at 20..90) and its linear axis 0-20 mg/L in
+       steps of 5 (4 minor lines at 2.5, 7.5, 12.5, 17.5). *)
+    ( "minor gridlines are fainter, per decade or halfway" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      let minor = "stroke=\"#f3f3f3\"" and major = "stroke=\"#e5e5e5\"" in
+      let split = Option.get (find_from svg "<g class=\"pbpk-scale-linear\">" 0) in
+      let log_layer = String.sub svg 0 split
+      and lin_layer = String.sub svg split (String.length svg - split) in
+      assert_equal ~printer:string_of_int 8 (count log_layer minor);
+      assert_equal ~printer:string_of_int 2 (count log_layer major);
+      assert_equal ~printer:string_of_int 4 (count lin_layer minor);
+      assert_equal ~printer:string_of_int 5 (count lin_layer major);
+      (* 20 mg/L on the log axis: y = 316 - 300 * log10 2. *)
+      assert_contains log_layer
+        "y1=\"225.69\" x2=\"490.00\" y2=\"225.69\" stroke=\"#f3f3f3\"";
+      (* 2.5 mg/L on the linear axis: y = 316 - 300 * 2.5 / 20. *)
+      assert_contains lin_layer
+        "y1=\"278.50\" x2=\"490.00\" y2=\"278.50\" stroke=\"#f3f3f3\"" );
 
     (* Short series are drawn in full. *)
     ( "short series are not downsampled" >:: fun _ ->

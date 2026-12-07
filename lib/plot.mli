@@ -5,7 +5,12 @@
     distribution phase and the slow elimination phase stay readable. The log
     axis spans whole decades, at most four below the highest concentration;
     zero and smaller values are left off it. A linear axis from zero is also
-    included; see {!linear_class}. There is one line per compartment in
+    included; see {!linear_class}. Each concentration tick has a light
+    gridline, with fainter minor gridlines between them (2-9 times each power
+    of ten on the log axis, halfway between ticks on the linear one). Time
+    ticks adapt to the range shown: the finest of 0.01, 0.02, 0.05, 0.1,
+    0.25, 0.5, 1, 2, 3, 6, 12 or 24 h giving at most 12 intervals, e.g. every
+    2 h over 24 h and every 0.25 h over 2 h. There is one line per compartment in
     compartment order and a legend naming each line, with underscores in
     names shown as spaces. A browser can display the result directly, so the
     GUI can insert it into the page or link to a saved file. *)
