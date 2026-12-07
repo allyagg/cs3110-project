@@ -20,3 +20,19 @@ main{padding:20px 12px}}
 .scale-control button:last-child{border-radius:0 6px 6px 0;border-left:0}
 .scale-control button[aria-pressed="true"]{background:#205f85;color:white}
 .scale-control button:disabled{cursor:not-allowed}
+.drug-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.drug-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px;border:1px solid #d9e1e8;border-radius:8px;text-align:center}
+.drug-card svg{width:100%;max-width:160px;height:auto}
+.drug-card h3{margin:0;font-size:1rem}
+.drug-card code{font-size:.8rem;color:#52667a;overflow-wrap:anywhere}
+.drug-card button{margin-top:auto;padding:8px 16px}
+@media(max-width:800px){.drug-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.drug-cards{grid-template-columns:1fr}}
+.result-info p{margin:0 0 4px}
+#result-note{font-weight:600}
+.result-file{font-size:.85rem;color:#7a8794}
+.result-part{border-top:1px solid #d9e1e8;margin-top:24px;padding-top:20px}
+.result-part h3{margin:0 0 4px;font-size:1.2rem}
+.result-part-note{margin:0 0 12px;font-size:.9rem;color:#52667a}
+.scale-control{flex-wrap:wrap}
+.scale-control .control-label{margin-left:14px}

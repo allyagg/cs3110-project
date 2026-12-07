@@ -13,8 +13,11 @@ let plot_h = height -. margin_top -. margin_bottom
    its color across runs. Text uses the text inks, never a series color. *)
 let series_colors =
   [|
-    "#257de0"; "#f47230"; "#00b894"; "#f2a600";
-    "#ee7fac"; "#008a17"; "#6a4ce2"; "#ec4647";
+    "#9b1b30" (* blood: dark red *);
+    "#e8711a" (* liver: orange *);
+    "#e0b000" (* kidneys: golden yellow, dark enough to read on white *);
+    "#1f3a68" (* remaining tissues: navy *);
+    "#ee7fac"; "#008a17"; "#6a4ce2"; "#00b894";
   |]
 
 let max_series = Array.length series_colors
@@ -126,88 +129,120 @@ let sample_indices ta columns =
     in
     List.sort_uniq compare ((0 :: (n - 1) :: log_idx) @ even_idx @ peak_idx)
 
-(* The page switches scales by adding [linear_class] to the <svg>; this rule
-   then shows the linear layer instead of the log one. Every selector starts
-   with the chart's own class so it cannot style the rest of the page. *)
+(* The page switches scales by adding [linear_class] to the <svg>, and time
+   ranges by adding [early_class]; these rules then show the matching layer.
+   Every selector starts with the chart's own class so it cannot style the
+   rest of the page. *)
 let linear_class = "pbpk-linear"
+let early_class = "pbpk-early"
+let early_hours = 2.
 
 let style =
   ".pbpk-plot .pbpk-scale-linear{display:none}\
    .pbpk-plot.pbpk-linear .pbpk-scale-linear{display:inline}\
-   .pbpk-plot.pbpk-linear .pbpk-scale-log{display:none}"
+   .pbpk-plot.pbpk-linear .pbpk-scale-log{display:none}\
+   .pbpk-plot .pbpk-range-early{display:none}\
+   .pbpk-plot.pbpk-early .pbpk-range-early{display:inline}\
+   .pbpk-plot.pbpk-early .pbpk-range-full{display:none}"
 
 let to_svg s =
   let names = State.names (Data.final s) in
   if List.length names > max_series then
     invalid_arg
       (Printf.sprintf "Plot.to_svg: at most %d compartments" max_series);
-  let times = Data.times s in
-  let series = List.map (fun n -> (n, Data.concentrations_of n s)) names in
+  let all_times = Array.of_list (Data.times s) in
+  let all_columns =
+    List.map (fun n -> Array.of_list (Data.concentrations_of n s)) names
+  in
   let last l = List.nth l (List.length l - 1) in
-  let xt = ticks (List.hd times) (last times) in
-  let x0 = List.hd xt and x1 = last xt in
-  let sx t = margin_left +. ((t -. x0) /. (x1 -. x0) *. plot_w) in
-  let all = List.concat_map snd series in
-  (* Log axis: only positive concentrations can be placed on it. *)
-  let log_yt =
-    match List.filter (fun c -> c > 0.) all with
-    | [] -> log_ticks 0.1 1.
-    | c :: rest ->
-        log_ticks (List.fold_left Float.min c rest) (List.fold_left Float.max c rest)
-  in
-  let lin_yt = ticks 0. (List.fold_left Float.max 0. all) in
   let to_y frac = margin_top +. plot_h -. (frac *. plot_h) in
-  let log_sy =
-    let l0 = log10 (List.hd log_yt) and l1 = log10 (last log_yt) in
-    fun c -> to_y ((log10 c -. l0) /. (l1 -. l0))
-  in
-  let lin_sy =
-    let y0 = List.hd lin_yt and y1 = last lin_yt in
-    fun c -> to_y ((c -. y0) /. (y1 -. y0))
-  in
-  let ta = Array.of_list times in
-  let columns = List.map (fun (_, cs) -> Array.of_list cs) series in
-  let drawn = sample_indices ta columns in
   let b = Buffer.create 16384 in
   let add fmt = Printf.bprintf b fmt in
-  (* [layer cls yt sy title keep] draws one y scale: its gridlines, tick
-     labels, axis title, and a line per compartment through the drawn points
-     whose concentration satisfies [keep]. *)
-  let layer cls yt sy title keep =
+  (* [panel cls n] draws, in a group of class [cls], the first [n] time steps
+     on both y scales, with x and y axes fitted to those steps. *)
+  let panel cls n =
+    let ta = Array.sub all_times 0 n in
+    let columns = List.map (fun ca -> Array.sub ca 0 n) all_columns in
+    let xt = ticks ta.(0) ta.(n - 1) in
+    let x0 = List.hd xt and x1 = last xt in
+    let sx t = margin_left +. ((t -. x0) /. (x1 -. x0) *. plot_w) in
+    let all = List.concat_map Array.to_list columns in
+    (* Log axis: only positive concentrations can be placed on it. *)
+    let log_yt =
+      match List.filter (fun c -> c > 0.) all with
+      | [] -> log_ticks 0.1 1.
+      | c :: rest ->
+          log_ticks
+            (List.fold_left Float.min c rest)
+            (List.fold_left Float.max c rest)
+    in
+    let lin_yt = ticks 0. (List.fold_left Float.max 0. all) in
+    let log_sy =
+      let l0 = log10 (List.hd log_yt) and l1 = log10 (last log_yt) in
+      fun c -> to_y ((log10 c -. l0) /. (l1 -. l0))
+    in
+    let lin_sy =
+      let y0 = List.hd lin_yt and y1 = last lin_yt in
+      fun c -> to_y ((c -. y0) /. (y1 -. y0))
+    in
+    let drawn = sample_indices ta columns in
+    (* [layer cls yt sy title keep] draws one y scale: its gridlines, tick
+       labels, axis title, and a line per compartment through the drawn
+       points whose concentration satisfies [keep]. *)
+    let layer cls yt sy title keep =
+      add "<g class=\"%s\">\n" cls;
+      List.iter
+        (fun v ->
+          let y = sy v in
+          add
+            "<line x1=\"%.2f\" y1=\"%.2f\" x2=\"%.2f\" y2=\"%.2f\" \
+             stroke=\"%s\" stroke-width=\"1\"/>\n"
+            margin_left y (margin_left +. plot_w) y grid;
+          add
+            "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"end\" \
+             fill=\"%s\">%g</text>\n"
+            (margin_left -. 8.) (y +. 4.) text_secondary v)
+        yt;
+      add
+        "<text transform=\"translate(14 %.2f) rotate(-90)\" \
+         text-anchor=\"middle\" fill=\"%s\">%s</text>\n"
+        (margin_top +. (plot_h /. 2.)) text_primary title;
+      List.iteri
+        (fun i (name, ca) ->
+          let points =
+            List.filter_map
+              (fun k ->
+                let c = ca.(k) in
+                if keep c then
+                  Some (Printf.sprintf "%.2f,%.2f" (sx ta.(k)) (sy c))
+                else None)
+              drawn
+          in
+          let tmax, cmax = Data.peak name s in
+          add
+            "<polyline fill=\"none\" stroke=\"%s\" stroke-width=\"2\" \
+             stroke-linejoin=\"round\" stroke-linecap=\"round\" \
+             points=\"%s\"><title>%s: peak %g mg/L at %g h</title></polyline>\n"
+            series_colors.(i) (String.concat " " points)
+            (escape (display_name name)) cmax tmax)
+        (List.combine names columns);
+      add "</g>\n"
+    in
     add "<g class=\"%s\">\n" cls;
+    (* Log points below the axis (zero, or decayed past its bottom) are left
+       out; the linear axis starts at zero, so it shows every point. *)
+    let log_bottom = List.hd log_yt in
+    layer "pbpk-scale-log" log_yt log_sy "Concentration (mg/L, log)" (fun c ->
+        c >= log_bottom);
+    layer "pbpk-scale-linear" lin_yt lin_sy "Concentration (mg/L)" (fun _ ->
+        true);
     List.iter
       (fun v ->
-        let y = sy v in
         add
-          "<line x1=\"%.2f\" y1=\"%.2f\" x2=\"%.2f\" y2=\"%.2f\" stroke=\"%s\" \
-           stroke-width=\"1\"/>\n"
-          margin_left y (margin_left +. plot_w) y grid;
-        add
-          "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"end\" fill=\"%s\">%g</text>\n"
-          (margin_left -. 8.) (y +. 4.) text_secondary v)
-      yt;
-    add
-      "<text transform=\"translate(14 %.2f) rotate(-90)\" \
-       text-anchor=\"middle\" fill=\"%s\">%s</text>\n"
-      (margin_top +. (plot_h /. 2.)) text_primary title;
-    List.iteri
-      (fun i ((name, _), ca) ->
-        let points =
-          List.filter_map
-            (fun k ->
-              let c = ca.(k) in
-              if keep c then Some (Printf.sprintf "%.2f,%.2f" (sx ta.(k)) (sy c))
-              else None)
-            drawn
-        in
-        let tmax, cmax = Data.peak name s in
-        add
-          "<polyline fill=\"none\" stroke=\"%s\" stroke-width=\"2\" \
-           stroke-linejoin=\"round\" stroke-linecap=\"round\" \
-           points=\"%s\"><title>%s: peak %g mg/L at %g h</title></polyline>\n"
-          series_colors.(i) (String.concat " " points)
-          (escape (display_name name)) cmax tmax)
-      (List.combine series columns);
+          "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"middle\" \
+           fill=\"%s\">%g</text>\n"
+          (sx v) (margin_top +. plot_h +. 18.) text_secondary v)
+      xt;
     add "</g>\n"
   in
   add
@@ -219,25 +254,26 @@ let to_svg s =
     width height width height;
   add "<style>%s</style>\n" style;
   add "<rect width=\"%g\" height=\"%g\" fill=\"%s\"/>\n" width height surface;
-  (* Log points below the axis (zero, or decayed past its bottom) are left
-     out; the linear axis starts at zero, so it shows every point. *)
-  let log_bottom = List.hd log_yt in
-  layer "pbpk-scale-log" log_yt log_sy "Concentration (mg/L, log)"
-    (fun c -> c >= log_bottom);
-  layer "pbpk-scale-linear" lin_yt lin_sy "Concentration (mg/L)" (fun _ -> true);
-  (* Shared by both scales: x-axis labels, x-axis title, legend. *)
-  List.iter
-    (fun v ->
-      add
-        "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"middle\" fill=\"%s\">%g</text>\n"
-        (sx v) (margin_top +. plot_h +. 18.) text_secondary v)
-    xt;
+  let n = Array.length all_times in
+  panel "pbpk-range-full" n;
+  (* The first-hours panel, only when the run goes past it: the steps up to
+     [early_hours] after the start (the slack keeps a step landing on it). *)
+  let t0 = all_times.(0) in
+  if all_times.(n - 1) -. t0 > early_hours +. 1e-9 then begin
+    let early_n =
+      Array.fold_left
+        (fun k t -> if t -. t0 <= early_hours +. 1e-9 then k + 1 else k)
+        0 all_times
+    in
+    if early_n >= 2 then panel "pbpk-range-early" early_n
+  end;
+  (* Shared by every panel: x-axis title and legend. *)
   add
     "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"middle\" fill=\"%s\">Time \
      (hours)</text>\n"
     (margin_left +. (plot_w /. 2.)) (height -. 6.) text_primary;
   List.iteri
-    (fun i (name, _) ->
+    (fun i name ->
       let ly = margin_top +. 12. +. (float_of_int i *. 20.) in
       let lx = margin_left +. plot_w +. 16. in
       add
@@ -246,7 +282,7 @@ let to_svg s =
         lx ly (lx +. 16.) ly series_colors.(i);
       add "<text x=\"%.2f\" y=\"%.2f\" fill=\"%s\">%s</text>\n" (lx +. 22.)
         (ly +. 4.) text_primary (escape (display_name name)))
-    series;
+    names;
   add "</svg>\n";
   Buffer.contents b
 

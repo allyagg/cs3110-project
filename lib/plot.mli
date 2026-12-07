@@ -29,6 +29,18 @@ val linear_class : string
     adds or removes to switch scales. The chart's own CSS rules all start
     with [.pbpk-plot], its root class, so they do not affect the page. *)
 
+val early_hours : float
+(** [2.]: the length (h) of the chart's first-hours view; see {!early_class}. *)
+
+val early_class : string
+(** ["pbpk-early"]. When the run lasts longer than {!early_hours}, the chart
+    also holds a second view of its first {!early_hours} hours, with the time
+    axis limited to them and both y axes fitted to the concentrations in that
+    window. It shows the full run unless its root [<svg>] element has this
+    class. A shorter run has no such view: the chart then has no element of
+    class ["pbpk-range-early"], and the class changes nothing. Works together
+    with {!linear_class}. *)
+
 val to_svg : Data.t -> string
 (** [to_svg s] is an SVG line chart of every compartment's concentration in
     [s]. Hovering a line shows its compartment's peak. Raises
