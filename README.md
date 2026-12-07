@@ -27,7 +27,6 @@ To keep the project feasible, data files are local, parameters are fixed during 
 | `Gui_server` | Minimal HTTP server on 127.0.0.1 that serves the page and handles runs. |
 
 
-
 ## Glossary
 
 **Amount (mg)**: The mass of drug in a compartment at a given time. The results table lists amounts in mg.
@@ -58,7 +57,14 @@ To keep the project feasible, data files are local, parameters are fixed during 
 
 **PBPK (physiologically based pharmacokinetic) model**: A model that predicts how a drug moves through the body over time, using the body's organs, blood flows, and volumes.
 
-**SMILES**: A text string that describes a molecule's structure, such as `CC(=O)OC1=CC=CC=C1C(=O)O` for aspirin.
+**SMILES**: A text string that describes the drug's molecular structure. It's used to calculate logP.
+Accepts any valid SMILES string. Invalid strings produce an error.
+- Examples:
+  - Aspirin: `CC(=O)OC1=CC=CC=C1C(=O)O` (logP 1.31)
+  - Caffeine: `CN1C=NC2=C1C(=O)N(C)C(=O)N2C` (logP -1.03)
+  - Ibuprofen: `CC(C)CC1=CC=C(C=C1)C(C)C(=O)O` (logP 3.07)
+  - Ethanol: `CCO` (logP 0.00)
+- Invalid example: `CC(` (unclosed bracket)
 
 **Peak concentration (Cmax)**: The highest concentration an organ reaches during the simulation, and the time it occurs.
 
