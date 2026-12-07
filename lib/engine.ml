@@ -1,5 +1,8 @@
 (* engine.ml *)
 
+(** [validate_amounts label amounts] checks that every amount in [amounts] is
+  finite and non-negative. It raises [Invalid_argument] with [label] when an
+  amount is invalid. *)
 let validate_amounts label amounts =
   Array.iter
     (fun amount ->
@@ -7,12 +10,19 @@ let validate_amounts label amounts =
         invalid_arg (label ^ " must be finite and non-negative"))
     amounts
 
-(* Calculate the rate of change of drug amounts. *)
+(** [rates dynamics amounts] returns the rate of change in mg/h for each
+  compartment in [amounts] as computed by [dynamics]. It raises
+  [Invalid_argument] if an amount is negative or non-finite, or if the array
+  length does not match the number of compartments in [dynamics]. *)
 let rates (dynamics : Dynamics.t) (amounts : float array) =
   validate_amounts "Engine.rates: amounts" amounts;
   Dynamics.rates dynamics amounts
 
-(* Advance the simulation by one Euler timestep. *)
+(** [step dynamics amounts dt] returns a fresh array containing one explicit
+  Euler step of size [dt] hours from [amounts]. Amounts and the resulting
+  values are in mg. It raises [Invalid_argument] if [dt] is not positive and
+  finite, the input amounts are invalid, the dimensions do not match, or the
+  step produces an invalid amount. *)
 let step dynamics amounts dt =
   if (not (Float.is_finite dt)) || dt <= 0. then
     invalid_arg "Engine.step: timestep must be positive and finite";
@@ -28,7 +38,13 @@ let step dynamics amounts dt =
   next_amounts
 
 
-(* Run the simulation and return the full trajectory. *)
+(** [run dynamics initial_amounts duration step_size] returns the simulation
+  trajectory as [(time, amounts)] pairs, including the initial point at time
+  zero and a final point at or within floating-point tolerance of [duration].
+  Times and step sizes are in hours; amounts are in mg. The last step may be
+  shorter than [step_size]. It raises [Invalid_argument] for an invalid
+  duration, step size, initial amount, or dimension mismatch, and when the
+  run would require more than 100,000 steps. The input array is not modified. *)
 let run dynamics initial_amounts duration step_size =
   if (not (Float.is_finite duration)) || duration < 0. then
     invalid_arg "Engine.run: duration must be nonnegative and finite";
@@ -60,7 +76,14 @@ let run dynamics initial_amounts duration step_size =
   simulate 0. (Array.copy initial_amounts)
     [ (0., Array.copy initial_amounts) ]
 
-(* Run the simulation while preserving the State snapshot representation. *)
+(** [run_states dynamics initial_state duration step_size] returns the
+  simulation trajectory as immutable [State.t] snapshots, including the
+  initial snapshot and the final one at or within floating-point tolerance of
+  [duration]. Each snapshot retains the initial state's compartment names and
+  volumes and records cumulative drug eliminated from the body. Times and
+  step sizes are in hours; amounts and eliminated drug are in mg. It raises
+  [Invalid_argument] if the State and Dynamics compartment counts differ or
+  if [run] rejects the simulation inputs. *)
 let run_states dynamics initial_state duration step_size =
   if State.size initial_state <> Dynamics.size dynamics then
     invalid_arg "Engine.run_states: State and Dynamics sizes differ";
