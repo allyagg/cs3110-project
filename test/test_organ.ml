@@ -148,6 +148,36 @@ let patient_tests =
            assert_float 252. (flow "M");
            assert_float 216. (flow "F");
            assert_float 234. (flow "X") );
+         ( "Cockcroft-Gault renal clearance for M, F, and X in L/h" >:: fun _ ->
+           (* (140 - 40) * 70 / 72 mL/min = 97.22 mL/min = 5.8333 L/h *)
+           let renal sex =
+             Patient.renal_clearance_l_per_h ~sex ~age_years:40. ~weight_kg:70.
+           in
+           assert_float (7000. /. 72. *. 0.06) (renal "M");
+           assert_float (7000. /. 72. *. 0.06 *. 0.85) (renal "f");
+           assert_float (7000. /. 72. *. 0.06 *. 0.925) (renal "X") );
+         ( "renal clearance falls with age and is zero from age 140" >:: fun _ ->
+           let renal age_years =
+             Patient.renal_clearance_l_per_h ~sex:"M" ~age_years ~weight_kg:70.
+           in
+           assert_bool "older patient clears less" (renal 80. < renal 30.);
+           assert_float 0. (renal 140.);
+           assert_float 0. (renal 150.) );
+         ( "renal clearance rejects bad inputs" >:: fun _ ->
+           assert_invalid_arg (fun () ->
+               Patient.renal_clearance_l_per_h ~sex:"Q" ~age_years:40.
+                 ~weight_kg:70.);
+           assert_invalid_arg (fun () ->
+               Patient.renal_clearance_l_per_h ~sex:"M" ~age_years:0.
+                 ~weight_kg:70.);
+           assert_invalid_arg (fun () ->
+               Patient.renal_clearance_l_per_h ~sex:"M" ~age_years:40.
+                 ~weight_kg:Float.nan) );
+         ( "hepatic clearance scales liver blood flow by weight" >:: fun _ ->
+           assert_float 90. (Patient.hepatic_clearance_l_per_h ~weight_kg:70.);
+           assert_float 45. (Patient.hepatic_clearance_l_per_h ~weight_kg:35.);
+           assert_invalid_arg (fun () ->
+               Patient.hepatic_clearance_l_per_h ~weight_kg:0.) );
          ( "configure rejects a zero heart rate" >:: fun _ ->
            with_tissue_csv tissue_csv (fun tissue_data_path ->
                assert_invalid_arg (fun () ->

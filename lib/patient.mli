@@ -17,6 +17,33 @@ val compute_blood_flow_l_per_h : sex:string -> heart_rate_bpm:float -> float
 (** Cardiac output (L/h) = heart rate * stroke volume, using rough resting
     stroke volumes by sex. *)
 
+val assumed_serum_creatinine_mg_per_dl : float
+(** Serum creatinine (mg/dL) assumed by {!renal_clearance_l_per_h}: 1.0, a
+    typical adult value, since the GUI does not ask for it. *)
+
+val renal_clearance_l_per_h :
+  sex:string -> age_years:float -> weight_kg:float -> float
+(** Estimated renal clearance (L/h) for an organ-level elimination rate: the
+    glomerular filtration rate from the Cockcroft-Gault equation,
+    [(140 - age) * weight / (72 * serum creatinine)] mL/min, times 0.85 for sex
+    "F" and 0.925 (the average of the two) for sex "X", converted to L/h. Uses
+    {!assumed_serum_creatinine_mg_per_dl}. Gives 0 for ages of 140 or more.
+    Drug-specific effects (partition into tissue) are handled separately by
+    the Kp in the rate matrix. Raises [Invalid_argument] if [sex] is not M, F,
+    or X, or if [age_years] or [weight_kg] is not finite and positive. *)
+
+val reference_liver_blood_flow_l_per_h : float
+(** Liver blood flow (L/h) of a {!reference_weight_kg} adult: 90 L/h. *)
+
+val reference_weight_kg : float
+(** Body weight (kg) of the reference adult: 70 kg. *)
+
+val hepatic_clearance_l_per_h : weight_kg:float -> float
+(** Estimated hepatic clearance (L/h): liver blood flow, scaled linearly from
+    {!reference_liver_blood_flow_l_per_h} at {!reference_weight_kg}. This
+    assumes the liver extracts all drug that reaches it. Raises
+    [Invalid_argument] if [weight_kg] is not finite and positive. *)
+
 val configure :
   ?plasma_unbound_fraction:float ->
   ?plasma_lipids:Organ.lipids ->

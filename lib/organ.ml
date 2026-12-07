@@ -98,10 +98,36 @@ let default_plasma_lipids =
   { neutral_lipid_fraction = 0.0035; neutral_phospholipid_fraction = 0.00225 }
 
 (** Step 1: SMILES -> logP, using RDKit (Crippen MolLogP) through python3. *)
-let log_p_of_smiles ?(script = "data/rdkit_logp.py") smiles =
-  match Rdkit.log_p ~python:"python3" ~script ~smiles with
-  | Ok value -> value
-  | Error msg -> invalid_arg ("Organ: " ^ msg)
+let log_p_of_smiles smiles =
+  if String.trim smiles = "" then invalid_arg "Organ: empty SMILES";
+  let script =
+    "import sys\n\
+     from rdkit import Chem\n\
+     from rdkit.Chem import Crippen\n\
+     m = Chem.MolFromSmiles(sys.argv[1])\n\
+     sys.exit(2) if m is None else print(Crippen.MolLogP(m))"
+  in
+  let out = Filename.temp_file "logp" ".txt" in
+  Fun.protect
+    ~finally:(fun () -> try Sys.remove out with Sys_error _ -> ())
+    (fun () ->
+      let cmd =
+        Printf.sprintf "python3 -c %s %s > %s 2> /dev/null"
+          (Filename.quote script) (Filename.quote smiles) (Filename.quote out)
+      in
+      if Sys.command cmd <> 0 then
+        invalid_arg
+          "Organ: could not compute logP (invalid SMILES, or python3/RDKit is \
+           unavailable)";
+      let ic = open_in out in
+      let line =
+        Fun.protect
+          ~finally:(fun () -> close_in_noerr ic)
+          (fun () -> input_line ic)
+      in
+      match float_of_string_opt (String.trim line) with
+      | Some v when Float.is_finite v -> v
+      | _ -> invalid_arg "Organ: unreadable logP output from RDKit")
 
 type tissue_table = (string, float * float * float * float * float) Hashtbl.t
 (** Step 2: tissue_data.csv, one row per tissue with columns

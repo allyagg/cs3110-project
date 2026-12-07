@@ -8,8 +8,10 @@ type t = {
   patient_height_m : float;  (** Patient height in meters. *)
   patient_weight_kg : float;  (** Patient weight in kilograms. *)
   patient_sex : string;  (** Patient sex, normalized to ["M"], ["F"], or ["X"]. *)
-  hepatic_clearance_l_per_h : float;  (** Drug's hepatic clearance in L/h. *)
-  renal_clearance_l_per_h : float;  (** Drug's renal clearance in L/h. *)
+  patient_age_years : float;
+      (** Patient age in years, positive and under 140. Used with weight and
+          sex to estimate renal and hepatic clearance (see
+          {!Patient.renal_clearance_l_per_h}). *)
 }
 
 (** [of_fields fields] parses and validates form fields by their HTML input

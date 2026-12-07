@@ -11,13 +11,16 @@ let output_path = "data/time_series_data.csv"
 let plot_path = "data/concentration_plot.svg"
 
 (* ------------------------------------------------------------------ *)
-(* Experiment coordination: Patient.t -> rate matrix (Dynamics) + initial State         *)
+(* Experiment configuration. Create Patient.t that will be an input for
+the rate matrix described in Dynamics. Create the initial State      
+with a dosed blood compartment (as if intravenous infusion*)
 (* ------------------------------------------------------------------ *)
 
-(* Cardiac output  Hyper parameters *)
+(* Cardiac output Hyper parameters from  *)
 let liver_flow_fraction = 0.25
 let kidney_flow_fraction = 0.22
 
+(* establish quick calling for the compartment's name *)
 let compartment_name = function
   | Organ.Blood -> "blood"
   | Organ.Liver -> "liver"
@@ -27,9 +30,10 @@ let compartment_name = function
 (** [build_model ~hepatic_cl ~renal_cl ~dose_mg patient] turns a {!Patient.t} into
     [(dynamics, initial_state)] for the four-compartment model in
     {!Organ.compartment_order}. Each organ is perfusion limited and exchanges
-    drug with blood only ({!Dynamics.add_perfusion}); organs with hepatic or
+    drug with blood only as per !Dynamics.add_perfusion; organs with hepatic or
     renal clearance also eliminate drug ({!Dynamics.add_clearance}). The whole
     dose starts in blood. *)
+
 let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
   let order = Organ.compartment_order in
   let index c =
@@ -108,9 +112,18 @@ let simulate (config : Gui_to_backend.t) =
       ~weight_kg:config.patient_weight_kg ~height_m:config.patient_height_m
       ~sex:config.patient_sex ~heart_rate_bpm:config.patient_heart_rate_bpm ()
   in
+  let hepatic_cl =
+    Patient.hepatic_clearance_l_per_h ~weight_kg:config.patient_weight_kg
+  in
+  let renal_cl =
+    Patient.renal_clearance_l_per_h ~sex:config.patient_sex
+      ~age_years:config.patient_age_years ~weight_kg:config.patient_weight_kg
+  in
+  Printf.printf
+    "Estimated hepatic clearance: %.3g L/h\nEstimated renal clearance: %.3g L/h\n%!"
+    hepatic_cl renal_cl;
   let series =
-    build_model ~hepatic_cl:config.hepatic_clearance_l_per_h
-      ~renal_cl:config.renal_clearance_l_per_h ~dose_mg:config.dose_mg patient
+    build_model ~hepatic_cl ~renal_cl ~dose_mg:config.dose_mg patient
     |> run_model ~duration_h:config.duration_h ~step_h:config.step_h
   in
   Data.save_csv output_path series;
