@@ -46,38 +46,69 @@ let split_reply text =
     Kept across runs, so a new chart opens on the scale last chosen. *)
 let linear_scale = ref false
 
+(** Whether the chart shows only its first 2 hours instead of the full run.
+    Kept across runs while they last longer than 2 hours. *)
+let early_range = ref false
+
 let button id =
   Option.get (Dom_html.getElementById_coerce id Dom_html.CoerceTo.button)
 
 (** The Scale control's two segments, [Linear | Log]. *)
 let scale_buttons () = [ (button "scale-linear", true); (button "scale-log", false) ]
 
-(** Show the chosen scale: the chart switches when its <svg> has the class
-    "pbpk-linear" (Plot.linear_class; the browser cannot link the backend
-    library, so the name is repeated here). The chosen segment is marked
-    [aria-pressed="true"], which the stylesheet shows as filled. *)
-let apply_scale () =
-  (match
-     Js.Opt.to_option
-       ((element "result-plot")##querySelector (Js.string "svg"))
-   with
-  | Some svg ->
-      if !linear_scale then svg##.classList##add (Js.string "pbpk-linear")
-      else svg##.classList##remove (Js.string "pbpk-linear")
-  | None -> ());
-  List.iter
-    (fun (b, linear) ->
-      b##setAttribute (Js.string "aria-pressed")
-        (Js.string (string_of_bool (linear = !linear_scale))))
-    (scale_buttons ())
+(** The Time range control's two segments, [Full | Hours 0-2]. *)
+let range_buttons () = [ (button "range-full", false); (button "range-early", true) ]
 
-(** Show the chart [svg] above the results table, on the chosen scale. The
-    backend's {!Plot} builds it and escapes compartment names, so it is safe
-    to insert as markup. *)
+(** The chart's <svg>, if a run has drawn one. *)
+let plot_svg () =
+  Js.Opt.to_option ((element "result-plot")##querySelector (Js.string "svg"))
+
+(** Whether the chart has a first-2-hours view: only runs longer than 2 hours
+    do (Plot.early_class). *)
+let has_early_view () =
+  match plot_svg () with
+  | Some svg ->
+      Js.Opt.test (svg##querySelector (Js.string ".pbpk-range-early"))
+  | None -> false
+
+(** Show the chosen scale and time range. The chart switches when its <svg>
+    has the class "pbpk-linear" (Plot.linear_class) or "pbpk-early"
+    (Plot.early_class); the browser cannot link the backend library, so the
+    names are repeated here. The chosen segments are marked
+    [aria-pressed="true"], which the stylesheet shows as filled. *)
+let apply_view () =
+  let toggle svg cls on =
+    if on then svg##.classList##add (Js.string cls)
+    else svg##.classList##remove (Js.string cls)
+  in
+  (match plot_svg () with
+  | Some svg ->
+      toggle svg "pbpk-linear" !linear_scale;
+      toggle svg "pbpk-early" !early_range
+  | None -> ());
+  let mark buttons chosen =
+    List.iter
+      (fun (b, v) ->
+        b##setAttribute (Js.string "aria-pressed")
+          (Js.string (string_of_bool (v = chosen))))
+      buttons
+  in
+  mark (scale_buttons ()) !linear_scale;
+  mark (range_buttons ()) !early_range
+
+(** Show the chart [svg] above the results table, on the chosen scale and
+    time range. The backend's {!Plot} builds it and escapes compartment
+    names, so it is safe to insert as markup. A run of at most 2 hours has
+    no first-hours view, so its Hours 0-2 segment is disabled and the full
+    run is shown. *)
 let show_plot svg =
   (element "result-plot")##.innerHTML := Js.string svg;
-  apply_scale ();
-  List.iter (fun (b, _) -> b##.disabled := Js._false) (scale_buttons ())
+  let early_ok = has_early_view () in
+  if not early_ok then early_range := false;
+  List.iter (fun (b, _) -> b##.disabled := Js._false) (scale_buttons ());
+  (button "range-full")##.disabled := Js._false;
+  (button "range-early")##.disabled := Js.bool (not early_ok);
+  apply_view ()
 
 let initial_table_rows = 5
 let table_page_size = 50
@@ -117,9 +148,38 @@ let append_table_rows count =
     more##removeAttribute (Js.string "hidden"))
   else more##setAttribute (Js.string "hidden") (Js.string "")
 
-(** Fill the results table with the time and concentration (mg/L) columns of
-    [csv], initially showing the first five time points. More rows are appended
-    in batches when the user expands the table. *)
+(** [with_commas n] is [n] with thousands separators, e.g. ["12,001"]. *)
+let with_commas n =
+  let s = string_of_int n in
+  let len = String.length s in
+  String.concat ""
+    (List.init len (fun i ->
+         let c = String.make 1 s.[i] in
+         if i > 0 && (len - i) mod 3 = 0 then "," ^ c else c))
+
+(** [compartment_label h] is the display name of CSV column [h]
+    (["remaining_tissues_mg_per_l"] gives ["Remaining Tissues"]), or [None] if
+    [h] is not a concentration column. *)
+let compartment_label h =
+  let suffix = "_mg_per_l" in
+  if not (String.ends_with ~suffix h) then None
+  else
+    String.sub h 0 (String.length h - String.length suffix)
+    |> String.split_on_char '_'
+    |> List.filter (( <> ) "")
+    |> List.map String.capitalize_ascii
+    |> String.concat " " |> Option.some
+
+(** [set_visible id v] shows or hides element [id]. *)
+let set_visible id v =
+  let e = element id in
+  if v then e##removeAttribute (Js.string "hidden")
+  else e##setAttribute (Js.string "hidden") (Js.string "")
+
+(** Fill the results description and table from [csv]: the description names
+    the compartments and counts the time points, and the table shows the time
+    and concentration (mg/L) columns, initially the first five time points.
+    More rows are appended in batches when the user expands the table. *)
 let show_results csv =
   let doc = Dom_html.document in
   let rows =
@@ -128,7 +188,10 @@ let show_results csv =
     |> List.map (String.split_on_char ',')
   in
   match rows with
-  | [] -> set_text "result-note" "No simulation results yet."
+  | [] ->
+      set_text "result-note" "No simulation results yet.";
+      set_visible "result-points" false;
+      set_visible "result-file" false
   | header :: data ->
       let keep =
         List.mapi (fun i h -> (i, h)) header
@@ -157,7 +220,11 @@ let show_results csv =
       rendered_table_rows := 0;
       append_table_rows initial_table_rows;
       set_text "result-note"
-        (Printf.sprintf "%d time points. The full time series is saved to data/time_series_data.csv." n)
+        ("Concentration vs. Time for "
+        ^ String.concat ", " (List.filter_map compartment_label header));
+      set_text "result-points" ("Total Time Points: " ^ with_commas n);
+      set_visible "result-points" true;
+      set_visible "result-file" true
 
 let main () =
   let* _ = Lwt_js_events.onload () in
@@ -165,14 +232,18 @@ let main () =
     Option.get (Dom_html.getElementById_coerce "run" Dom_html.CoerceTo.button)
   in
   run##.disabled := Js._false;
-  List.iter
-    (fun (b, linear) ->
-      Lwt.async (fun () ->
-          Lwt_js_events.clicks b (fun _ _ ->
-              linear_scale := linear;
-              apply_scale ();
-              Lwt.return_unit)))
-    (scale_buttons ());
+  let on_clicks buttons choice =
+    List.iter
+      (fun (b, v) ->
+        Lwt.async (fun () ->
+            Lwt_js_events.clicks b (fun _ _ ->
+                choice := v;
+                apply_view ();
+                Lwt.return_unit)))
+      buttons
+  in
+  on_clicks (scale_buttons ()) linear_scale;
+  on_clicks (range_buttons ()) early_range;
   let more = button "table-more" in
   Lwt.async (fun () ->
       Lwt_js_events.clicks more (fun _ _ ->

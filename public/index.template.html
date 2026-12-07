@@ -66,12 +66,22 @@
 <pre id="submitted-config" aria-live="polite"></pre>
 </section>
 <section aria-labelledby="results-title"><h2 id="results-title">Results</h2>
+<div class="result-info">
 <p id="result-note">No simulation results yet.</p>
-<div class="scale-control" role="group" aria-labelledby="scale-label"><span id="scale-label">Scale:</span>
-<span class="segments"><button id="scale-linear" type="button" aria-pressed="false" disabled autocomplete="off">Linear</button><button id="scale-log" type="button" aria-pressed="true" disabled autocomplete="off">Log</button></span></div>
-<figure id="result-plot"></figure>
-<div class="table-scroll"><table><caption>Concentration time series (mg/L)</caption>
+<p id="result-points" hidden></p>
+<p id="result-file" class="result-file" hidden><i>The full time series is saved to data/time_series_data.csv.</i></p>
+</div>
+<div class="result-part"><h3 id="plot-title">1. Concentration Plot</h3>
+<p class="result-part-note">Concentration (mg/L) of the drug in each compartment over time, one line per compartment.</p>
+<div class="scale-control"><span id="scale-label">Scale:</span>
+<span class="segments" role="group" aria-labelledby="scale-label"><button id="scale-linear" type="button" aria-pressed="false" disabled autocomplete="off">Linear</button><button id="scale-log" type="button" aria-pressed="true" disabled autocomplete="off">Log</button></span>
+<span id="range-label" class="control-label">Time range:</span>
+<span class="segments" role="group" aria-labelledby="range-label"><button id="range-full" type="button" aria-pressed="true" disabled autocomplete="off">Full</button><button id="range-early" type="button" aria-pressed="false" disabled autocomplete="off" title="Available when the run lasts longer than 2 hours">Hours 0-2</button></span></div>
+<figure id="result-plot" aria-labelledby="plot-title"></figure></div>
+<div class="result-part"><h3 id="table-title">2. Time Series Data</h3>
+<p class="result-part-note">Concentration (mg/L) in each compartment at each time point. The first 5 rows are shown.</p>
+<div class="table-scroll"><table aria-labelledby="table-title">
 <thead id="result-head"></thead><tbody id="result-body"></tbody></table></div>
-<button id="table-more" class="table-more" type="button" hidden>View more rows</button>
+<button id="table-more" class="table-more" type="button" hidden>View more rows</button></div>
 </section></main></body></html>
 

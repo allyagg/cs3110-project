@@ -468,8 +468,9 @@ let plot_tests =
         String.split_on_char '<' svg
         |> List.filter (String.starts_with ~prefix:"polyline")
       in
-      (* Log layer first (blood, liver), then linear. *)
-      assert_equal ~printer:string_of_int 4 (List.length polylines);
+      (* Full range first: log layer (blood, liver), then linear; then the
+         same four for the first 2 h, since the run is longer. *)
+      assert_equal ~printer:string_of_int 8 (List.length polylines);
       List.iter
         (fun p ->
           let pts = count p "," in
@@ -486,6 +487,73 @@ let plot_tests =
       assert_contains (List.nth polylines 1) "299.04,";
       assert_contains svg "<title>liver: peak 50 mg/L at 14 h</title>";
       assert_equal ~printer:string_of_int n (Data.length d) );
+
+    (* Runs longer than 2 h get a second, first-2-hours view, shown by the
+       early class; every rule is scoped to the chart. *)
+    ( "long runs have a first-hours view" >:: fun _ ->
+      assert_equal "pbpk-early" Plot.early_class;
+      assert_equal 2. Plot.early_hours;
+      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 100. ] in
+      let states =
+        List.init 13 (fun i ->
+            if i = 0 then s0
+            else
+              State.update ~time:(float_of_int i *. 0.5) ~eliminated:0.
+                [| 100. *. exp (-.float_of_int i) |] s0)
+      in
+      let svg = Plot.to_svg (Data.of_states states) in
+      assert_contains svg ".pbpk-plot .pbpk-range-early{display:none}";
+      assert_contains svg
+        ".pbpk-plot.pbpk-early .pbpk-range-early{display:inline}";
+      assert_contains svg ".pbpk-plot.pbpk-early .pbpk-range-full{display:none}";
+      let full_at = Option.get (find_from svg "<g class=\"pbpk-range-full\">" 0) in
+      let early_at =
+        match find_from svg "<g class=\"pbpk-range-early\">" 0 with
+        | Some i -> i
+        | None -> assert_failure "no early view"
+      in
+      assert_bool "full view first" (full_at < early_at);
+      assert_equal ~printer:string_of_int 4 (count svg "<polyline") );
+
+    (* The early view's time axis runs 0-2 h, and its steps are only those
+       in the window: 0, 0.5, 1, 1.5, 2 h at x = 56 + 434 * t / 2. Its
+       linear axis is fitted to the window's top value, 100 mg/L. *)
+    ( "first-hours view is fitted to its window" >:: fun _ ->
+      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 100. ] in
+      let states =
+        List.init 13 (fun i ->
+            if i = 0 then s0
+            else
+              State.update ~time:(float_of_int i *. 0.5) ~eliminated:0.
+                [| 100. -. float_of_int (i * 5) |] s0)
+      in
+      let svg = Plot.to_svg (Data.of_states states) in
+      let i = Option.get (find_from svg "<g class=\"pbpk-range-early\">" 0) in
+      let early = String.sub svg i (String.length svg - i) in
+      let lin =
+        let j = Option.get (find_from early "<g class=\"pbpk-scale-linear\">" 0) in
+        String.sub early j (String.length early - j)
+      in
+      assert_contains lin
+        "points=\"56.00,16.00 164.50,31.00 273.00,46.00 381.50,61.00 490.00,76.00\"";
+      List.iter
+        (fun v -> assert_contains early (">" ^ v ^ "</text>"))
+        [ "0"; "0.5"; "1"; "1.5"; "2" ];
+      assert_bool "no 6 h tick in the early view"
+        (not (contains early ">6</text>")) );
+
+    (* Runs of at most 2 h have only the full view. *)
+    ( "short runs have no first-hours view" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_contains svg "<g class=\"pbpk-range-full\">";
+      assert_bool "no early view"
+        (not (contains svg "<g class=\"pbpk-range-early\">"));
+      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 1. ] in
+      let two_h =
+        Data.of_states [ s0; State.update ~time:2. ~eliminated:0. [| 1. |] s0 ]
+      in
+      assert_bool "exactly 2 h has no early view"
+        (not (contains (Plot.to_svg two_h) "<g class=\"pbpk-range-early\">")) );
 
     (* Short series are drawn in full. *)
     ( "short series are not downsampled" >:: fun _ ->
