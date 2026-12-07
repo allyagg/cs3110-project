@@ -1,4 +1,4 @@
 (tests
- (names test_dynamics test_engine test_project test_organ test_data test_state)
- (libraries ounit2 cs3110_project))
+ (names test_dynamics test_engine test_project test_organ test_data test_state test_gui)
+ (libraries ounit2 cs3110_project gui_support))
 (cram (deps ../bin/main.exe (glob_files_rec ../data/*)))
