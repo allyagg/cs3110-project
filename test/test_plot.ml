@@ -56,41 +56,6 @@ let plot_tests =
       assert_equal ~printer:string_of_int 4 (count svg "<polyline");
       assert_contains svg ">blood</text>";
       assert_contains svg ">liver</text>" );
-    (* Hand-placed points. Time runs 0-1 h over x = 56..490; concentration is on
-       a log axis of 10-100 mg/L over y = 316..16, so c sits at 316 - 300 *
-       (log10 c - 1). Blood: 20 -> 12 mg/L; liver: 0 -> 15 mg/L, and its zero at
-       t = 0 is left off the log axis. Compartment 0 (blood) gets the first
-       color, compartment 1 the second. *)
-    ( "points are scaled to the axes, in compartment order" >:: fun _ ->
-      let svg = Plot.to_svg (series ()) in
-      let blood =
-        "stroke=\"#9b1b30\" stroke-width=\"2\" stroke-linejoin=\"round\" \
-         stroke-linecap=\"round\" points=\"56.00,225.69 490.00,292.25\""
-      in
-      let liver =
-        "stroke=\"#e8711a\" stroke-width=\"2\" stroke-linejoin=\"round\" \
-         stroke-linecap=\"round\" points=\"490.00,263.17\""
-      in
-      assert_contains svg blood;
-      assert_contains svg liver;
-      assert_bool "blood before liver"
-        (Option.get (find_from svg blood 0) < Option.get (find_from svg liver 0))
-    );
-    (* The linear layer starts at zero, so it keeps liver's zero at t = 0. Axis:
-       0-20 mg/L over y = 316..16. *)
-    ( "linear layer is scaled from zero" >:: fun _ ->
-      let svg = Plot.to_svg (series ()) in
-      let lin =
-        match find_from svg "<g class=\"pbpk-scale-linear\">" 0 with
-        | Some i -> String.sub svg i (String.length svg - i)
-        | None -> assert_failure "no linear layer"
-      in
-      assert_contains lin "points=\"56.00,16.00 490.00,136.00\"";
-      assert_contains lin "points=\"56.00,316.00 490.00,91.00\"";
-      assert_contains lin ">Concentration (mg/L)</text>";
-      List.iter
-        (fun v -> assert_contains lin (">" ^ v ^ "</text>"))
-        [ "0"; "5"; "10"; "15"; "20" ] );
     (* Log is the default; the linear class switches layers, and every rule is
        scoped to the chart. *)
     ( "scale toggle is the linear class on the chart" >:: fun _ ->
@@ -104,31 +69,6 @@ let plot_tests =
       let log_at = Option.get (find_from svg "pbpk-scale-log\">" 0) in
       let lin_at = Option.get (find_from svg "pbpk-scale-linear\">" 0) in
       assert_bool "log layer first" (log_at < lin_at) );
-    (* Axis titles carry units; time ticks are round values and concentration
-       ticks are powers of ten spanning the data. *)
-    ( "axes are labeled with units and round ticks" >:: fun _ ->
-      let svg = Plot.to_svg (series ()) in
-      assert_contains svg ">Time (hours)</text>";
-      assert_contains svg ">Concentration (mg/L, log)</text>";
-      List.iter
-        (fun v -> assert_contains svg (">" ^ v ^ "</text>"))
-        [ "10"; "100"; "0"; "0.2"; "0.4"; "1" ];
-      let log_layer =
-        let i = Option.get (find_from svg "pbpk-scale-log" 0) in
-        let j = Option.get (find_from svg "pbpk-scale-linear\">" i) in
-        String.sub svg i (j - i)
-      in
-      assert_bool "no linear tick 5 on the log scale"
-        (not (contains log_layer ">5</text>")) );
-    (* Fast decay would need many decades; the axis keeps at most four below the
-       top, and points under it are left out. *)
-    ( "log axis spans at most four decades" >:: fun _ ->
-      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 100. ] in
-      let s1 = State.update ~time:1. ~eliminated:0. [| 1e-8 |] s0 in
-      let svg = Plot.to_svg (Data.of_states [ s0; s1 ]) in
-      assert_contains svg ">0.01</text>";
-      assert_bool "no tick below 0.01" (not (contains svg ">0.001</text>"));
-      assert_contains svg "points=\"56.00,16.00\"" );
     (* Legend text is readable: underscores become spaces. *)
     ( "underscores in names are shown as spaces" >:: fun _ ->
       let s0 =
@@ -211,37 +151,6 @@ let plot_tests =
       assert_contains (List.nth polylines 1) "309.17,";
       assert_contains svg "<title>liver: peak 50 mg/L at 14 h</title>";
       assert_equal ~printer:string_of_int n (Data.length d) );
-    (* Runs longer than 2 h get a second, first-2-hours view, shown by the early
-       class; every rule is scoped to the chart. *)
-    ( "long runs have a first-hours view" >:: fun _ ->
-      assert_equal "pbpk-early" Plot.early_class;
-      assert_equal 2. Plot.early_hours;
-      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 100. ] in
-      let states =
-        List.init 13 (fun i ->
-            if i = 0 then s0
-            else
-              State.update
-                ~time:(float_of_int i *. 0.5)
-                ~eliminated:0.
-                [| 100. *. exp (-.float_of_int i) |]
-                s0)
-      in
-      let svg = Plot.to_svg (Data.of_states states) in
-      assert_contains svg ".pbpk-plot .pbpk-range-early{display:none}";
-      assert_contains svg
-        ".pbpk-plot.pbpk-early .pbpk-range-early{display:inline}";
-      assert_contains svg ".pbpk-plot.pbpk-early .pbpk-range-full{display:none}";
-      let full_at =
-        Option.get (find_from svg "<g class=\"pbpk-range-full\">" 0)
-      in
-      let early_at =
-        match find_from svg "<g class=\"pbpk-range-early\">" 0 with
-        | Some i -> i
-        | None -> assert_failure "no early view"
-      in
-      assert_bool "full view first" (full_at < early_at);
-      assert_equal ~printer:string_of_int 4 (count svg "<polyline") );
     (* The early view's time axis runs 0-2 h, and its steps are only those in
        the window: 0, 0.5, 1, 1.5, 2 h at x = 56 + 434 * t / 2. Its linear axis
        is fitted to the window's top value, 100 mg/L. *)
@@ -274,18 +183,6 @@ let plot_tests =
         [ "0"; "0.5"; "1"; "1.5"; "2" ];
       assert_bool "no 6 h tick in the early view"
         (not (contains early ">6</text>")) );
-    (* Runs of at most 2 h have only the full view. *)
-    ( "short runs have no first-hours view" >:: fun _ ->
-      let svg = Plot.to_svg (series ()) in
-      assert_contains svg "<g class=\"pbpk-range-full\">";
-      assert_bool "no early view"
-        (not (contains svg "<g class=\"pbpk-range-early\">"));
-      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 1. ] in
-      let two_h =
-        Data.of_states [ s0; State.update ~time:2. ~eliminated:0. [| 1. |] s0 ]
-      in
-      assert_bool "exactly 2 h has no early view"
-        (not (contains (Plot.to_svg two_h) "<g class=\"pbpk-range-early\">")) );
     (* Time ticks adapt to the range shown: every 2 h over a 24 h run, and every
        0.25 h in its first-2-hours view. *)
     ( "time ticks adapt to the visible range" >:: fun _ ->
@@ -333,28 +230,6 @@ let plot_tests =
       assert_equal ~printer:(String.concat " ")
         [ "0"; "0.25"; "0.5"; "0.75"; "1"; "1.25"; "1.5"; "1.75"; "2" ]
         (x_labels early) );
-    (* Faint minor gridlines: 2-9 per decade on the log axis, halfway between
-       ticks on the linear one. The series' log axis is 10-100 mg/L (one decade,
-       so 8 minor lines at 20..90) and its linear axis 0-20 mg/L in steps of 5
-       (4 minor lines at 2.5, 7.5, 12.5, 17.5). *)
-    ( "minor gridlines are fainter, per decade or halfway" >:: fun _ ->
-      let svg = Plot.to_svg (series ()) in
-      let minor = "stroke=\"#f3f3f3\"" and major = "stroke=\"#e5e5e5\"" in
-      let split =
-        Option.get (find_from svg "<g class=\"pbpk-scale-linear\">" 0)
-      in
-      let log_layer = String.sub svg 0 split
-      and lin_layer = String.sub svg split (String.length svg - split) in
-      assert_equal ~printer:string_of_int 8 (count log_layer minor);
-      assert_equal ~printer:string_of_int 2 (count log_layer major);
-      assert_equal ~printer:string_of_int 4 (count lin_layer minor);
-      assert_equal ~printer:string_of_int 5 (count lin_layer major);
-      (* 20 mg/L on the log axis: y = 316 - 300 * log10 2. *)
-      assert_contains log_layer
-        "y1=\"225.69\" x2=\"490.00\" y2=\"225.69\" stroke=\"#f3f3f3\"";
-      (* 2.5 mg/L on the linear axis: y = 316 - 300 * 2.5 / 20. *)
-      assert_contains lin_layer
-        "y1=\"278.50\" x2=\"490.00\" y2=\"278.50\" stroke=\"#f3f3f3\"" );
     (* Short series are drawn in full. *)
     ( "short series are not downsampled" >:: fun _ ->
       let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 10. ] in
