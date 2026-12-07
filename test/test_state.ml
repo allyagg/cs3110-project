@@ -85,6 +85,12 @@ let test_invalid_volumes_and_amounts _ =
           State.create ~names:[ "blood" ] ~volumes:[ 5. ] [ amount ]))
     [ -1.; infinity; nan ]
 
+(** Checks that zero is a valid amount: compartments may start with no
+    drug. *)
+let test_zero_amount _ =
+  let state = State.create ~names:[ "blood" ] ~volumes:[ 5. ] [ 0. ] in
+  assert_float 0. (State.total_in_body state)
+
 let test_update_wrong_length _ =
   assert_invalid_arg (fun () ->
       State.update ~time:0.5 ~eliminated:0. [| 20. |] (initial_state ()))
@@ -103,6 +109,7 @@ let () =
            >:: test_invalid_compartments;
            "create rejects invalid volumes and amounts"
            >:: test_invalid_volumes_and_amounts;
+           "create accepts a zero amount" >:: test_zero_amount;
            "update rejects an array of the wrong length"
            >:: test_update_wrong_length;
          ])
