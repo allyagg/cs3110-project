@@ -10,7 +10,7 @@
     The body is modeled as a few connected compartments: blood, liver, kidneys, and everything else. The simulation tracks how the drug moves bewteen these
     comparments over time and how fast the body clears it.</p>
 <p><b>The Program:</b> Generates PBPK time series data for any drug using its SMILES molecule input based on a computationally generated LogP value.</p>
-<p><b>Inputs:</b> For the paitent details: specify - (i) Sex (ii) Weight in kg (iii) Height in m (iv) Heart Rate in bpm. The default drug dose 
+<p><b>Inputs:</b> For the paitent details: specify - (i) Sex (ii) Weight in kg (iii) Height in m (iv) Heart Rate in bpm (v) Age in years. Hepatic and renal clearance are estimated from age, weight, and sex. The default drug dose 
 is 100 mg but can be changed as necessary. </p></header>
 
 <section aria-labelledby="config-title"><h2 id="config-title">Design your personalized PBPK</h2>
@@ -25,10 +25,7 @@ is 100 mg but can be changed as necessary. </p></header>
 <label for="patient-weight">Patient Weight (kg)<input id="patient-weight" type="number" min="0" step="any"></label>
 <label for="patient-height">Patient Height (m)<input id="patient-height" type="number" min="0" step="any"></label>
 <label for="patient-heart-rate">Patient Heart Rate (bpm)<input id="patient-heart-rate" type="number" min="0" step="any"></label>
-
-<!-- Drug clearance -->
-<label for="hepatic-clearance">Hepatic Clearance (L/h)<input id="hepatic-clearance" type="number" min="0" step="any" value="0"></label>
-<label for="renal-clearance">Renal Clearance (L/h)<input id="renal-clearance" type="number" min="0" step="any" value="7.5"></label>
+<label for="patient-age">Patient Age (years)<input id="patient-age" type="number" min="0" max="139" step="any"></label>
 
 <!-- Model timeline -->
 <label for="duration">Duration (hr)<input id="duration" type="number" min="0" step="any" value="24"></label>

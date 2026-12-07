@@ -25,8 +25,7 @@ let read_user_input () =
       "patient-height";
       "patient-weight";
       "patient-sex";
-      "hepatic-clearance";
-      "renal-clearance";
+      "patient-age";
     ]
 
 (** Split [text] at the first "\n---\n" into the parts before and after it;

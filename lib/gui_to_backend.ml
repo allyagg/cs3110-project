@@ -7,8 +7,7 @@ type t = {
   patient_height_m : float;
   patient_weight_kg : float;
   patient_sex : string;
-  hepatic_clearance_l_per_h : float;
-  renal_clearance_l_per_h : float;
+  patient_age_years : float;
 }
 
 let of_fields fields =
@@ -33,16 +32,10 @@ let of_fields fields =
         patient_height_m = number "patient-height" "Height";
         patient_weight_kg = number "patient-weight" "Weight";
         patient_sex = String.uppercase_ascii (field "patient-sex" "Patient sex");
-        hepatic_clearance_l_per_h =
-          number "hepatic-clearance" "Hepatic clearance";
-        renal_clearance_l_per_h = number "renal-clearance" "Renal clearance";
+        patient_age_years = number "patient-age" "Age";
       }
     in
     if c.dose_mg < 0. then invalid_arg "Dose must be zero or greater.";
-    if c.hepatic_clearance_l_per_h < 0. then
-      invalid_arg "Hepatic clearance must be zero or greater.";
-    if c.renal_clearance_l_per_h < 0. then
-      invalid_arg "Renal clearance must be zero or greater.";
     List.iter
       (fun (value, label) ->
         if value <= 0. then invalid_arg (label ^ " must be positive."))
@@ -52,7 +45,10 @@ let of_fields fields =
         (c.patient_heart_rate_bpm, "Heart rate");
         (c.patient_height_m, "Height");
         (c.patient_weight_kg, "Weight");
+        (c.patient_age_years, "Age");
       ];
+    if c.patient_age_years >= 140. then
+      invalid_arg "Age must be less than 140 years.";
     if c.step_h > c.duration_h then
       invalid_arg "Time step cannot exceed duration.";
     if c.duration_h /. c.step_h > 100_000. then
@@ -72,8 +68,7 @@ let summary c =
      Weight: %g kg\n\
      Height: %g m\n\
      Heart rate: %g bpm\n\
-     Hepatic clearance: %g L/h\n\
-     Renal clearance: %g L/h"
+     Age: %g years"
     c.dose_mg c.drug_SMILES c.duration_h c.step_h c.patient_sex
     c.patient_weight_kg c.patient_height_m c.patient_heart_rate_bpm
-    c.hepatic_clearance_l_per_h c.renal_clearance_l_per_h
+    c.patient_age_years

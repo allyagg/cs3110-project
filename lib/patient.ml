@@ -35,6 +35,38 @@ let compute_blood_flow_l_per_h ~sex ~heart_rate_bpm =
   in
   heart_rate_bpm *. stroke_volume_l *. 60.
 
+let check_sex sex =
+  match String.uppercase_ascii sex with
+  | "M" | "F" | "X" -> ()
+  | _ -> invalid_arg "Patient: sex must be M, F, or X"
+
+let assumed_serum_creatinine_mg_per_dl = 1.0
+
+let renal_clearance_l_per_h ~sex ~age_years ~weight_kg =
+  check_sex sex;
+  check_positive "age" age_years;
+  check_positive "weight" weight_kg;
+  let sex_factor =
+    match String.uppercase_ascii sex with
+    | "F" -> 0.85
+    | "X" -> (1. +. 0.85) /. 2.
+    | _ -> 1.
+  in
+  (* Cockcroft-Gault, in mL/min; it reaches zero at age 140. *)
+  let ml_per_min =
+    Float.max 0. (140. -. age_years)
+    *. weight_kg *. sex_factor
+    /. (72. *. assumed_serum_creatinine_mg_per_dl)
+  in
+  ml_per_min *. 60. /. 1000.
+
+let reference_liver_blood_flow_l_per_h = 90.
+let reference_weight_kg = 70.
+
+let hepatic_clearance_l_per_h ~weight_kg =
+  check_positive "weight" weight_kg;
+  reference_liver_blood_flow_l_per_h *. weight_kg /. reference_weight_kg
+
 (* Each organ: display name, row name in tissue_data.csv, clearance type. Same
    order as [organ_order]. *)
 let organ_rows =
@@ -50,7 +82,7 @@ let configure ?(plasma_unbound_fraction = 1.0)
   check_positive "weight" weight_kg;
   check_positive "height" height_m;
   check_positive "heart rate" heart_rate_bpm;
-  let log_p = Organ.log_p_of_smiles smiles in
+  let log_p = Rdkit.log_p_of_smiles smiles in
   let predict =
     Organ.partition_predictor plasma_lipids
       { Drug.log_p; plasma_unbound_fraction }

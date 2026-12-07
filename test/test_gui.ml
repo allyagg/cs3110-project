@@ -12,8 +12,7 @@ let valid_fields =
     ("patient-height", "1.75");
     ("patient-weight", "70");
     ("patient-sex", "M");
-    ("hepatic-clearance", "0");
-    ("renal-clearance", "7.5");
+    ("patient-age", "40");
   ]
 
 (* [valid_fields] with one field replaced. *)
@@ -47,8 +46,8 @@ let of_fields_tests =
       assert_equal ~printer:string_of_float 100. c.Gui_to_backend.dose_mg;
       assert_equal ~printer:Fun.id "CCO" c.Gui_to_backend.drug_SMILES;
       assert_equal ~printer:string_of_float 24. c.Gui_to_backend.duration_h;
-      assert_equal ~printer:string_of_float 7.5
-        c.Gui_to_backend.renal_clearance_l_per_h;
+      assert_equal ~printer:string_of_float 40.
+        c.Gui_to_backend.patient_age_years;
       assert_equal ~printer:Fun.id "M" c.Gui_to_backend.patient_sex);
     (* Each missing field is reported by name. *)
     "missing dose is reported" >:: (fun _ ->
@@ -96,12 +95,15 @@ let of_fields_tests =
       assert_error "Dose must be zero or greater." (with_field "dose" "-5"));
     "zero dose is accepted" >:: (fun _ ->
       ignore (ok_of (with_field "dose" "0")));
-    "negative hepatic clearance is rejected" >:: (fun _ ->
-      assert_error "Hepatic clearance must be zero or greater."
-        (with_field "hepatic-clearance" "-1"));
-    "negative renal clearance is rejected" >:: (fun _ ->
-      assert_error "Renal clearance must be zero or greater."
-        (with_field "renal-clearance" "-1"));
+    "missing age is reported" >:: (fun _ ->
+      assert_error "Age is required." (without_field "patient-age"));
+    "zero age is rejected" >:: (fun _ ->
+      assert_error "Age must be positive." (with_field "patient-age" "0"));
+    "age of 140 or more is rejected" >:: (fun _ ->
+      assert_error "Age must be less than 140 years."
+        (with_field "patient-age" "140"));
+    "clearance fields are no longer required" >:: (fun _ ->
+      ignore (ok_of valid_fields));
     "zero heart rate is rejected" >:: (fun _ ->
       assert_error "Heart rate must be positive."
         (with_field "patient-heart-rate" "0"));

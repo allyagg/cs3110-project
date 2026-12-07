@@ -50,8 +50,7 @@ After running the above commands, the program should open up in your default web
 | Patient weight (kg) | 70 |
 | Patient height (m) | 1.75 |
 | Patient heart rate (bpm) | 70 |
-| Hepatic clearance (L/h) | 0 |
-| Renal clearance (L/h) | 7.5 |
+| Patient age (years) | 40 |
 | Duration (hr) | 24 |
 | Time step (hr) | 0.002 |
 

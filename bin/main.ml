@@ -59,11 +59,6 @@ let build_model ~hepatic_cl ~renal_cl ~dose_mg patient =
     | Organ.Hepatic -> hepatic_cl
     | Organ.Renal -> renal_cl
   in
-
-##### todo 
-
-
-
   let dynamics =
     List.fold_left
       (fun d c ->
@@ -117,9 +112,18 @@ let simulate (config : Gui_to_backend.t) =
       ~weight_kg:config.patient_weight_kg ~height_m:config.patient_height_m
       ~sex:config.patient_sex ~heart_rate_bpm:config.patient_heart_rate_bpm ()
   in
+  let hepatic_cl =
+    Patient.hepatic_clearance_l_per_h ~weight_kg:config.patient_weight_kg
+  in
+  let renal_cl =
+    Patient.renal_clearance_l_per_h ~sex:config.patient_sex
+      ~age_years:config.patient_age_years ~weight_kg:config.patient_weight_kg
+  in
+  Printf.printf
+    "Estimated hepatic clearance: %.3g L/h\nEstimated renal clearance: %.3g L/h\n%!"
+    hepatic_cl renal_cl;
   let series =
-    build_model ~hepatic_cl:config.hepatic_clearance_l_per_h
-      ~renal_cl:config.renal_clearance_l_per_h ~dose_mg:config.dose_mg patient
+    build_model ~hepatic_cl ~renal_cl ~dose_mg:config.dose_mg patient
     |> run_model ~duration_h:config.duration_h ~step_h:config.step_h
   in
   Data.save_csv output_path series;
