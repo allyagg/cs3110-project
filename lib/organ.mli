@@ -103,13 +103,3 @@ val partition_coefficient : t -> float
 val compartment_order : compartment list
 (** Input order used for the simulation array:
     [Blood; Liver; Kidneys; Remaining_tissues]. *)
-
-(* Draft redesign from the MS2 notes, kept for the team meeting. Not implemented
-   in organ.ml yet.
-
-   type organ = { organ_name : compartment; organ_volume_l : float;
-   organ_lipid_mass_percent : float; organ_water_fraction : float; lipids_comp :
-   lipids; lipoprotein_ratio : float; clearance : clearance;
-   partition_coefficient : float; }
-
-   type blood = { volume_l : float; flow_rate_l_min : float; } *)
