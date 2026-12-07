@@ -135,8 +135,8 @@ let on_submit config =
     (Gui_to_backend.summary config);
   match simulate config with
   | series ->
-      Printf.printf "Saved %d time points to %s and plot to %s\n%!" (Data.length series)
-        output_path plot_path;
+      Printf.printf "Saved %d time points to %s and plot to %s\n%!"
+        (Data.length series) output_path plot_path;
       (* The browser splits the reply on "\n---\n": CSV, then the chart. *)
       Ok (Data.to_csv series ^ "\n---\n" ^ Plot.to_svg series)
   | exception Invalid_argument message -> Error message

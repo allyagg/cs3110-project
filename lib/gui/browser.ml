@@ -49,14 +49,18 @@ let linear_scale = ref false
     Kept across runs while they last longer than 2 hours. *)
 let early_range = ref false
 
+(** [button id] is the button element with id [id]. Requires that it
+    exists. *)
 let button id =
   Option.get (Dom_html.getElementById_coerce id Dom_html.CoerceTo.button)
 
 (** The Scale control's two segments, [Linear | Log]. *)
-let scale_buttons () = [ (button "scale-linear", true); (button "scale-log", false) ]
+let scale_buttons () =
+  [ (button "scale-linear", true); (button "scale-log", false) ]
 
 (** The Time range control's two segments, [Full | Hours 0-2]. *)
-let range_buttons () = [ (button "range-full", false); (button "range-early", true) ]
+let range_buttons () =
+  [ (button "range-full", false); (button "range-early", true) ]
 
 (** The chart's <svg>, if a run has drawn one. *)
 let plot_svg () =
