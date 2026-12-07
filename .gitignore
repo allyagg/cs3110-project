@@ -1,2 +1,4 @@
 _build/
 .DS_Store
+data/time_series_data.csv
+data/concentration_plot.sv
