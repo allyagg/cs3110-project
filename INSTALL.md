@@ -34,6 +34,10 @@ First, we need to run the following command in the terminal/shell
 ``` sh
 dune build
 ```
+To test the setup, run the following command.
+``` sh
+dune test
+```
 Next, run the program with the following command.
 ``` sh
 dune exec ./bin/main.exe 
