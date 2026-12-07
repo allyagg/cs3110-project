@@ -1,30 +1,65 @@
-# cs3110-project
+# Physiologically Based Pharmacokinetic (PBPK) Modeling in OCaml
+## Team 58: Ally Aggarwal (aa2936), Amanda Harmon (ach284), Elaine Dong (efd53), Julia Vizza (jev74), Shannon Aileen Jackman (saj95)
 
-Team 58, PBK modeling 
+### Project Description
+We have built a user-friendly physiologically based pharmacokinetic (PBPK) simulator in OCaml. The program will let users explore how a drug moves between blood and organ compartments and how changes to an experiment affect drug exposure over time. Our program tracks organ-level distribution and elimination (for kidney, blood, liver, and leaving the rest as "remaining organs"), using a small collection of documented parameters and a simplified circulation model. 
 
-Members: Ally Aggarwal (aa2936), Amanda, Elaine Dong (efd53), Julia, Shannon
-
-### Project Proposal
-We propose building a user-friendly physiologically based pharmacokinetic (PBPK) simulator in OCaml. The program will let users explore how a drug moves between blood and organ compartments and how changes to an experiment affect drug exposure over time. Our initial scope is organ-level distribution and elimination, using a small collection of documented parameters and a simplified circulation model. The project will combine a configurable mathematical simulation with saved experiments, result analysis, and clear module interfaces.
-
-A user will begin through a command-line interface by configuring the experiment. They will choose from supported organ configurations, enter body mass, select a supplied drug preset, and specify initial drug amounts, simulation duration, and time-step size. Our scope goal is to at least have a configuration that will include blood, liver, kidneys, and a remaining-tissues compartment. These organs are the most dominant factors on clearance. 
+A user will begin through a form available in their web browser to configure the experiment. They will choose from supported organ configurations, enter body mass, select a supplied drug preset, and specify initial drug amounts, simulation duration, and time-step size. Our scope goal was to have at least have a configuration that will include blood, liver, kidneys, and a remaining-tissues compartment, which we have achieved here. These organs are the most dominant factors on clearance. 
 
 After running an experiment, the user will be able to visually inspect concentration changes in each compartment, peak concentrations, and cumulative exposure via the graphing unit. Saved configurations will make experiments reproducible, while CSV exports will allow users to plot and inspect the full time series. The engine might accept a previously saved state, allowing users to continue a simulation instead of always starting with a new dose.
 
-The implementation will separate biological assumptions from numerical execution. An Organ/Data module will load curated organ and drug records. A Model module will assemble fixed compartment parameters and blood flows. A State module will hold immutable snapshots of drug amounts, with concentrations calculated from compartment volumes. A Dynamics module will encode the exchange and elimination equations as a rate matrix. The Engine will evaluate those rates and advance the state using explicit Euler steps. Analysis and export functions will turn the resulting trajectory into useful summaries. OCaml interfaces will hide internal representations, while private mutation inside the engine will support time stepping and result collection without changing saved snapshots.
-
-To keep the project feasible, we will begin with local data files, fixed parameters during each run, and a single drug preset. Receptor binding, cell signaling, live database integration, and a graphical interface are possible extensions. Tests will cover parameter validation, known small-system behavior, conservation of drug mass with elimination accounted for, and agreement as the time step decreases.
+To keep the project feasible, data files are local, parameters are fixed during each run, and there is a single drug preset. Receptor binding, cell signaling, live database integration, and a graphical interface are possible future extensions.
 
 
 ###  Architecture
-**GUI**: Will make a sketch and summary of GUI coding in OCaml   
-**Engine**: A compilation that takes a hand off from State and hand off from Dynamics and returns the State one time step advanced 
-**Model_config**: A compilation unit that takes the hand off from the user interface and constructs the appropriate compartment model. This module should also initialize the t=0 state.   
-**Organ**: Component that will take the data.   
-**Dynamics**: This component will calculate the rates of change for the Euler engine. The rate of change will be broken down into different terms that will be active or inactive depending on the instance of the model.   
-**State**: Create a snapshot of drug amounts in each compartment; design the components of state and coordinate with Engine/Model. First organ implementation (liver, kidney, etc) → what operations / data each organ can possess. Create an organ type in the organ module that has a field for organ specific parameters (which other organs it connects to, partition coefficient). 
-**Analysis/Export**: Visualizes the time series data and hands it back off to the GUI 
-**Data**: Will hold the time series data  
+| Module | Role |
+|---|---|
+| `Drug` | Drug properties: logP, and the fraction of drug unbound in plasma. |
+| `Rdkit` | Calls `python3` with RDKit to compute logP from a SMILES string. |
+| `Organ` | Compartments (blood, liver, kidneys, remaining tissues), tissue composition, and tissue-to-plasma partition coefficients (Kp). Loads `data/tissue_data.csv`. |
+| `Patient` | Blood volume (Nadler formula), cardiac output, and which organs are included. |
+| `Dynamics` | The rate matrix: perfusion exchange between blood and each organ, and clearance from the liver and kidneys. |
+| `Engine` | Advances the amounts one explicit Euler step at a time, and produces the snapshots for a run. |
+| `State` | Immutable snapshot of drug amounts in each compartment at one time. |
+| `Data` | The time series, with queries (`peak`, `concentrations_of`) and CSV export. |
+| `Plot` | Builds the chart as a standalone SVG document. |
+| `Gui_to_backend` | Validated input record and its human-readable summary. |
+| `Gui_server` | Minimal HTTP server on 127.0.0.1 that serves the page and handles runs. |
 
 
 
+## Glossary
+
+**Amount (mg)**: The mass of drug in a compartment at a given time. The results table lists amounts in mg.
+
+**Blood flow (cardiac output)**: The volume of blood the heart pumps per hour (L/h). The model splits it among the organs, with fixed fractions for the liver (25%) and kidneys (22%) and the rest going to remaining tissues.
+
+**Clearance:** The volume of blood cleared of drug per hour (L/h). The model has two kinds:
+- **Hepatic clearance**: removal by the liver.
+- **Renal clearance**: removal by the kidneys, excreted in urine.
+
+**Compartment**:A group of tissues treated as one unit in the model. This model has four: blood, liver, kidneys, and remaining tissues.
+
+**Concentration (mg/L)**:The amount of drug per liter of an organ or blood. The results chart and table show concentrations.
+
+**Dose**: The amount of drug (mg) given at time zero, placed entirely in the blood.
+
+**Duration**: How long the simulation runs, in hours.
+
+**Eliminated drug**:The total drug removed from the body by the liver and kidneys so far, in mg.
+
+**Euler step (time step)**: The simulation advances in small, fixed steps of this many hours. Smaller steps are more accurate but take longer. The app rejects steps too large for the patient's settings.
+
+**LogP**: A measure of how well a drug dissolves in fat compared with water. The app computes it from the SMILES string with RDKit's Crippen method. It is used to estimate how much drug moves into each tissue.
+
+**Partition coefficient (Kp)**: The ratio of drug concentration in a tissue to its concentration in plasma, at equilibrium. A higher Kp means the drug concentrates more in that tissue.
+
+**Perfusion-limited**: The model assumes drug moves into each organ as fast as blood flows through it, so blood flow sets the rate of exchange.
+
+**PBPK (physiologically based pharmacokinetic) model**: A model that predicts how a drug moves through the body over time, using the body's organs, blood flows, and volumes.
+
+**SMILES**: A text string that describes a molecule's structure, such as `CC(=O)OC1=CC=CC=C1C(=O)O` for aspirin.
+
+**Peak concentration (Cmax)**: The highest concentration an organ reaches during the simulation, and the time it occurs.
+
+**Time series**: The full set of results over time: one row per time step, with amounts and concentrations for each compartment.
