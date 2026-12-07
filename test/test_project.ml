@@ -323,32 +323,92 @@ let plot_tests =
     (* One line and one legend entry per compartment. *)
     ( "one line per compartment" >:: fun _ ->
       let svg = Plot.to_svg (series ()) in
-      assert_equal ~printer:string_of_int 2 (count svg "<polyline");
+      (* Two scales, each with a line per compartment. *)
+      assert_equal ~printer:string_of_int 4 (count svg "<polyline");
       assert_contains svg ">blood</text>";
       assert_contains svg ">liver</text>" );
 
-    (* Hand-placed points. Axes run 0-1 h and 0-20 mg/L over the plot area
-       x = 56..520, y = 316..16. Blood: 20 -> 12 mg/L; liver: 0 -> 15 mg/L.
-       Compartment 0 (blood) gets the first color, compartment 1 the second. *)
+    (* Hand-placed points. Time runs 0-1 h over x = 56..490; concentration is
+       on a log axis of 10-100 mg/L over y = 316..16, so c sits at
+       316 - 300 * (log10 c - 1). Blood: 20 -> 12 mg/L; liver: 0 -> 15 mg/L,
+       and its zero at t = 0 is left off the log axis. Compartment 0 (blood)
+       gets the first color, compartment 1 the second. *)
     ( "points are scaled to the axes, in compartment order" >:: fun _ ->
       let svg = Plot.to_svg (series ()) in
       let blood = "stroke=\"#257de0\" stroke-width=\"2\" stroke-linejoin=\"round\" \
-                   stroke-linecap=\"round\" points=\"56.00,16.00 520.00,136.00\"" in
+                   stroke-linecap=\"round\" points=\"56.00,225.69 490.00,292.25\"" in
       let liver = "stroke=\"#f47230\" stroke-width=\"2\" stroke-linejoin=\"round\" \
-                   stroke-linecap=\"round\" points=\"56.00,316.00 520.00,91.00\"" in
+                   stroke-linecap=\"round\" points=\"490.00,263.17\"" in
       assert_contains svg blood;
       assert_contains svg liver;
       assert_bool "blood before liver"
         (Option.get (find_from svg blood 0) < Option.get (find_from svg liver 0)) );
 
-    (* Axis titles carry units; round tick labels span the data. *)
+    (* The linear layer starts at zero, so it keeps liver's zero at t = 0.
+       Axis: 0-20 mg/L over y = 316..16. *)
+    ( "linear layer is scaled from zero" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      let lin =
+        match find_from svg "<g class=\"pbpk-scale-linear\">" 0 with
+        | Some i -> String.sub svg i (String.length svg - i)
+        | None -> assert_failure "no linear layer"
+      in
+      assert_contains lin "points=\"56.00,16.00 490.00,136.00\"";
+      assert_contains lin "points=\"56.00,316.00 490.00,91.00\"";
+      assert_contains lin ">Concentration (mg/L)</text>";
+      List.iter
+        (fun v -> assert_contains lin (">" ^ v ^ "</text>"))
+        [ "0"; "5"; "10"; "15"; "20" ] );
+
+    (* Log is the default; the linear class switches layers, and every rule
+       is scoped to the chart. *)
+    ( "scale toggle is the linear class on the chart" >:: fun _ ->
+      let svg = Plot.to_svg (series ()) in
+      assert_equal "pbpk-linear" Plot.linear_class;
+      assert_contains svg "class=\"pbpk-plot\"";
+      assert_contains svg ".pbpk-plot .pbpk-scale-linear{display:none}";
+      assert_contains svg
+        ".pbpk-plot.pbpk-linear .pbpk-scale-linear{display:inline}";
+      assert_contains svg ".pbpk-plot.pbpk-linear .pbpk-scale-log{display:none}";
+      let log_at = Option.get (find_from svg "pbpk-scale-log\">" 0) in
+      let lin_at = Option.get (find_from svg "pbpk-scale-linear\">" 0) in
+      assert_bool "log layer first" (log_at < lin_at) );
+
+    (* Axis titles carry units; time ticks are round values and concentration
+       ticks are powers of ten spanning the data. *)
     ( "axes are labeled with units and round ticks" >:: fun _ ->
       let svg = Plot.to_svg (series ()) in
-      assert_contains svg ">Time (h)</text>";
-      assert_contains svg ">Concentration (mg/L)</text>";
+      assert_contains svg ">Time (hours)</text>";
+      assert_contains svg ">Concentration (mg/L, log)</text>";
       List.iter
         (fun v -> assert_contains svg (">" ^ v ^ "</text>"))
-        [ "0"; "5"; "10"; "15"; "20"; "0.2"; "0.4"; "1" ] );
+        [ "10"; "100"; "0"; "0.2"; "0.4"; "1" ];
+      let log_layer =
+        let i = Option.get (find_from svg "pbpk-scale-log" 0) in
+        let j = Option.get (find_from svg "pbpk-scale-linear\">" i) in
+        String.sub svg i (j - i)
+      in
+      assert_bool "no linear tick 5 on the log scale"
+        (not (contains log_layer ">5</text>")) );
+
+    (* Fast decay would need many decades; the axis keeps at most four below
+       the top, and points under it are left out. *)
+    ( "log axis spans at most four decades" >:: fun _ ->
+      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 100. ] in
+      let s1 = State.update ~time:1. ~eliminated:0. [| 1e-8 |] s0 in
+      let svg = Plot.to_svg (Data.of_states [ s0; s1 ]) in
+      assert_contains svg ">0.01</text>";
+      assert_bool "no tick below 0.01" (not (contains svg ">0.001</text>"));
+      assert_contains svg "points=\"56.00,16.00\"" );
+
+    (* Legend text is readable: underscores become spaces. *)
+    ( "underscores in names are shown as spaces" >:: fun _ ->
+      let s0 =
+        State.create ~names:[ "remaining_tissue" ] ~volumes:[ 1. ] [ 1. ]
+      in
+      let svg = Plot.to_svg (Data.of_states [ s0 ]) in
+      assert_contains svg ">remaining tissue</text>";
+      assert_bool "no underscore" (not (contains svg "remaining_tissue")) );
 
     (* Hovering a line names its compartment's peak. *)
     ( "each line has a peak tooltip" >:: fun _ ->
@@ -362,7 +422,7 @@ let plot_tests =
       let svg = Plot.to_svg (Data.of_states [ zero ]) in
       assert_bool "no nan" (not (contains svg "nan"));
       assert_bool "no inf" (not (contains svg "inf"));
-      assert_equal ~printer:string_of_int 1 (count svg "<polyline") );
+      assert_equal ~printer:string_of_int 2 (count svg "<polyline") );
 
     (* Names are text, so markup characters must be escaped. *)
     ( "compartment names are escaped" >:: fun _ ->
@@ -384,6 +444,63 @@ let plot_tests =
           (List.init n (fun _ -> 1.))
       in
       raises_invalid (fun () -> Plot.to_svg (Data.of_states [ s0 ])) );
+
+    (* Long runs are downsampled for drawing; Data keeps every step. *)
+    ( "long series are downsampled, keeping ends and peak" >:: fun _ ->
+      (* 12,001 steps of 0.002 h (24 h). Liver peaks at step 7,000 (14 h),
+         which no log- or evenly spaced sample time lands on exactly. *)
+      let n = 12_001 in
+      let s0 =
+        State.create ~names:[ "blood"; "liver" ] ~volumes:[ 1.; 1. ] [ 100.; 1. ]
+      in
+      let states =
+        List.init n (fun i ->
+            if i = 0 then s0
+            else
+              let t = float_of_int i *. 0.002 in
+              State.update ~time:t ~eliminated:0.
+                [| 100. *. exp (-.t); (if i = 7_000 then 50. else 1.) |]
+                s0)
+      in
+      let d = Data.of_states states in
+      let svg = Plot.to_svg d in
+      let polylines =
+        String.split_on_char '<' svg
+        |> List.filter (String.starts_with ~prefix:"polyline")
+      in
+      (* Log layer first (blood, liver), then linear. *)
+      assert_equal ~printer:string_of_int 4 (List.length polylines);
+      List.iter
+        (fun p ->
+          let pts = count p "," in
+          assert_bool
+            (Printf.sprintf "%d points drawn" pts)
+            (pts > 100 && pts <= Plot.max_points + 2))
+        polylines;
+      (* First and last steps: the axis runs 0-25 h, so x = 56 at 0 h and
+         x = 56 + 434 * 24 / 25 at 24 h (checked on liver: blood has decayed
+         below the log axis by then). *)
+      assert_contains (List.hd polylines) "points=\"56.00,";
+      assert_contains (List.nth polylines 1) " 472.64,";
+      (* Liver's peak at 14 h: x = 56 + 434 * 14 / 25. *)
+      assert_contains (List.nth polylines 1) "299.04,";
+      assert_contains svg "<title>liver: peak 50 mg/L at 14 h</title>";
+      assert_equal ~printer:string_of_int n (Data.length d) );
+
+    (* Short series are drawn in full. *)
+    ( "short series are not downsampled" >:: fun _ ->
+      let s0 = State.create ~names:[ "x" ] ~volumes:[ 1. ] [ 10. ] in
+      let states =
+        List.init 50 (fun i ->
+            State.update ~time:(float_of_int i) ~eliminated:0.
+              [| 10. +. float_of_int i |] s0)
+      in
+      let svg = Plot.to_svg (Data.of_states states) in
+      let line =
+        List.find (String.starts_with ~prefix:"polyline")
+          (String.split_on_char '<' svg)
+      in
+      assert_equal ~printer:string_of_int 50 (count line ",") );
 
     (* Write to a temporary file and read it back. *)
     ( "save_svg writes to_svg to a file" >:: fun _ ->

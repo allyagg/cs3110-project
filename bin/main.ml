@@ -8,6 +8,7 @@ let tissue_data_path =
   Option.value (Sys.getenv_opt "PBPK_TISSUE_DATA") ~default:"data/tissue_data.csv"
 
 let output_path = "data/time_series_data.csv"
+let plot_path = "data/concentration_plot.svg"
 
 (* ------------------------------------------------------------------ *)
 (* Experiment coordination: Patient.t -> rate matrix (Dynamics) + initial State         *)
@@ -113,6 +114,7 @@ let simulate (config : Gui_to_backend.t) =
     |> run_model ~duration_h:config.duration_h ~step_h:config.step_h
   in
   Data.save_csv output_path series;
+  Plot.save_svg plot_path series;
   series
 
 let on_submit config =
@@ -120,9 +122,10 @@ let on_submit config =
     (Gui_to_backend.summary config);
   match simulate config with
   | series ->
-      Printf.printf "Saved %d time points to %s\n%!" (Data.length series)
-        output_path;
-      Ok (Data.to_csv series)
+      Printf.printf "Saved %d time points to %s and plot to %s\n%!" (Data.length series)
+        output_path plot_path;
+      (* The browser splits the reply on "\n---\n": CSV, then the chart. *)
+      Ok (Data.to_csv series ^ "\n---\n" ^ Plot.to_svg series)
   | exception Invalid_argument message -> Error message
   | exception Sys_error message -> Error ("File error: " ^ message)
   | exception Csv.Failure (row, col, message) ->

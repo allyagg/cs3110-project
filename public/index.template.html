@@ -4,10 +4,14 @@
 <title>Compartment model interface</title>
 <link rel="stylesheet" href="style.css"><script defer src="main.js"></script>
 </head><body><main>
-<header><p class="eyebrow">CS 3110 Software Assignment: Julia Vizza, Amanda Harmon, Ally Aggarwal, Shannon Jackman, Eliane Dong</p>
+<header><p class="eyebrow">CS 3110 Software Assignment: Julia Vizza, Amanda Harmon, Ally Aggarwal, Shannon Jackman, Elaine Dong</p>
 <h1>Compartment model</h1>
-<p>Easily generate PBPK time series data for any SMILES molecule input based on a computationally generated LogP value.</p>
-<p>You may specify the patient's gender, size, average bpm.</p></header>
+<p> Physiologically based pharmacokinetic (PBPK) modelling is a simulation method that predicts how a drug or chemical moves through the body over time. 
+    The body is modeled as a few connected compartments: blood, liver, kidneys, and everything else. The simulation tracks how the drug moves bewteen these
+    comparments over time and how fast the body clears it.</p>
+<p><b>The Program:</b> Generates PBPK time series data for any drug using its SMILES molecule input based on a computationally generated LogP value.</p>
+<p><b>Inputs:</b> For the paitent details: specify - (i) Sex (ii) Weight in kg (iii) Height in m (iv) Heart Rate in bpm. The default drug dose 
+is 100 mg but can be changed as necessary. </p></header>
 
 <section aria-labelledby="config-title"><h2 id="config-title">Design your personalized PBPK</h2>
 <div class="fields">
@@ -17,18 +21,18 @@
 <label for="drug-smiles">Drug SMILES<input id="drug-smiles" type="text"></label>
 
 <!-- Drug and patient inputs -->
-<label for="patient-sex">Patient Sex (MFX)<input id="patient-sex" type="text" placeholder="M, F, or X" maxlength="1"></label>
+<label for="patient-sex">Patient Sex (M/F/X)<input id="patient-sex" type="text" placeholder="M, F, or X" maxlength="1"></label>
 <label for="patient-weight">Patient Weight (kg)<input id="patient-weight" type="number" min="0" step="any"></label>
 <label for="patient-height">Patient Height (m)<input id="patient-height" type="number" min="0" step="any"></label>
 <label for="patient-heart-rate">Patient Heart Rate (bpm)<input id="patient-heart-rate" type="number" min="0" step="any"></label>
 
 <!-- Drug clearance -->
-<label for="hepatic-clearance">Hepatic clearance (L/h)<input id="hepatic-clearance" type="number" min="0" step="any" value="0"></label>
-<label for="renal-clearance">Renal clearance (L/h)<input id="renal-clearance" type="number" min="0" step="any" value="7.5"></label>
+<label for="hepatic-clearance">Hepatic Clearance (L/h)<input id="hepatic-clearance" type="number" min="0" step="any" value="0"></label>
+<label for="renal-clearance">Renal Clearance (L/h)<input id="renal-clearance" type="number" min="0" step="any" value="7.5"></label>
 
 <!-- Model timeline -->
-<label for="duration">Duration (h)<input id="duration" type="number" min="0" step="any" value="24"></label>
-<label for="step">Time step (h)<input id="step" type="number" min="0" step="any" value="0.002"></label>
+<label for="duration">Duration (hr)<input id="duration" type="number" min="0" step="any" value="24"></label>
+<label for="step">Time step (hr)<input id="step" type="number" min="0" step="any" value="0.002"></label>
 
 </div><button id="run" type="button" disabled autocomplete="off">Run</button>
 
@@ -40,6 +44,9 @@
 </section>
 <section aria-labelledby="results-title"><h2 id="results-title">Results</h2>
 <p id="result-note">No simulation results yet.</p>
+<div class="scale-control" role="group" aria-labelledby="scale-label"><span id="scale-label">Scale:</span>
+<span class="segments"><button id="scale-linear" type="button" aria-pressed="false" disabled autocomplete="off">Linear</button><button id="scale-log" type="button" aria-pressed="true" disabled autocomplete="off">Log</button></span></div>
+<figure id="result-plot"></figure>
 <div class="table-scroll"><table><caption>Concentration time series (mg/L)</caption>
 <thead id="result-head"></thead><tbody id="result-body"></tbody></table></div>
 </section></main></body></html>

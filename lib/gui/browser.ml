@@ -29,7 +29,8 @@ let read_user_input () =
       "renal-clearance";
     ]
 
-(** Split the server's reply into the config summary and the results CSV. *)
+(** Split [text] at the first "\n---\n" into the parts before and after it;
+    the second part is empty if there is no separator. *)
 let split_reply text =
   let sep = "\n---\n" in
   let n = String.length text and k = String.length sep in
@@ -40,6 +41,43 @@ let split_reply text =
     else find (i + 1)
   in
   find 0
+
+(** Whether the chart shows its linear y-axis instead of the default log one.
+    Kept across runs, so a new chart opens on the scale last chosen. *)
+let linear_scale = ref false
+
+let button id =
+  Option.get (Dom_html.getElementById_coerce id Dom_html.CoerceTo.button)
+
+(** The Scale control's two segments, [Linear | Log]. *)
+let scale_buttons () = [ (button "scale-linear", true); (button "scale-log", false) ]
+
+(** Show the chosen scale: the chart switches when its <svg> has the class
+    "pbpk-linear" (Plot.linear_class; the browser cannot link the backend
+    library, so the name is repeated here). The chosen segment is marked
+    [aria-pressed="true"], which the stylesheet shows as filled. *)
+let apply_scale () =
+  (match
+     Js.Opt.to_option
+       ((element "result-plot")##querySelector (Js.string "svg"))
+   with
+  | Some svg ->
+      if !linear_scale then svg##.classList##add (Js.string "pbpk-linear")
+      else svg##.classList##remove (Js.string "pbpk-linear")
+  | None -> ());
+  List.iter
+    (fun (b, linear) ->
+      b##setAttribute (Js.string "aria-pressed")
+        (Js.string (string_of_bool (linear = !linear_scale))))
+    (scale_buttons ())
+
+(** Show the chart [svg] above the results table, on the chosen scale. The
+    backend's {!Plot} builds it and escapes compartment names, so it is safe
+    to insert as markup. *)
+let show_plot svg =
+  (element "result-plot")##.innerHTML := Js.string svg;
+  apply_scale ();
+  List.iter (fun (b, _) -> b##.disabled := Js._false) (scale_buttons ())
 
 let max_table_rows = 200
 
@@ -89,7 +127,7 @@ let show_results csv =
         data;
       set_text "result-note"
         (Printf.sprintf
-           "%d time points%s. The full CSV is in data/time_series_data.csv."
+           "%d time points%s. The full time series data of the concentration is located in data/time_series_data.csv."
            n
            (if every = 1 then ""
             else Printf.sprintf " (table shows 1 row in %d)" every))
@@ -100,6 +138,14 @@ let main () =
     Option.get (Dom_html.getElementById_coerce "run" Dom_html.CoerceTo.button)
   in
   run##.disabled := Js._false;
+  List.iter
+    (fun (b, linear) ->
+      Lwt.async (fun () ->
+          Lwt_js_events.clicks b (fun _ _ ->
+              linear_scale := linear;
+              apply_scale ();
+              Lwt.return_unit)))
+    (scale_buttons ());
   set_text "status" "Ready. Fill in the fields, then click Run.";
   let rec wait_for_run () =
     let* _ = Lwt_js_events.click run in
@@ -116,9 +162,11 @@ let main () =
               "/run"
           in
           if response.code = 200 then (
-            let summary, csv = split_reply response.content in
+            let summary, rest = split_reply response.content in
+            let csv, svg = split_reply rest in
             set_text "status" "Simulation finished.";
             set_text "submitted-config" summary;
+            show_plot svg;
             show_results csv)
           else if response.code = 0 then
             set_text "status"
