@@ -12,7 +12,7 @@ pip install rdkit
 | | |
 |---|---|
 | Operating system | macOS 15 (Apple silicon), Darwin 25.6.0 |
-| OCaml | 5.x (fill in exact version, e.g. 5.2.0) |
+| OCaml | 5.2.0 |
 | Python | 3.12 with RDKit 2026.09.3 |
 | opam | 2.5.2 |
 
@@ -69,5 +69,5 @@ The console prints where the files were saved, along with the final results of t
 - `data/concentration_plot.svg`: the plot as an image.
 
 
-**Tested by: Julia Vizza
+**Tested by: Julia Vizza on macOS 15 and OCaml 5.2.0 
 
