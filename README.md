@@ -60,9 +60,8 @@ To keep the project feasible, data files are local, parameters are fixed during 
 **SMILES**: A text string that describes the drug's molecular structure. It's used to calculate logP.
 Accepts any valid SMILES string. Invalid strings produce an error.
 - Examples:
-  - Aspirin: `CC(=O)OC1=CC=CC=C1C(=O)O` (logP 1.31)
   - Caffeine: `CN1C=NC2=C1C(=O)N(C)C(=O)N2C` (logP -1.03)
-  - Ibuprofen: `CC(C)CC1=CC=C(C=C1)C(C)C(=O)O` (logP 3.07)
+  - Diazepam: `CN1C(=O)CN=C(C2=C1C=CC(=C2)Cl)C3=CC=CC=C3` (logP 3.15)
   - Ethanol: `CCO` (logP 0.00)
 - Invalid example: `CC(` (unclosed bracket)
 

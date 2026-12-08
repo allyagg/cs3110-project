@@ -165,7 +165,47 @@ let tests_for_run_states =
       let final_state = List.hd (List.rev states) in
       assert_equal [ "blood"; "liver" ] (State.names final_state);
       assert_equal 2 (State.size final_state);
-      assert_float_array [| 10.; 4. |] (State.amounts final_state))
+      assert_float_array [| 10.; 4. |] (State.amounts final_state));
+
+    (* Hand-calculated values for a single compartment with elimination.
+       With k = 0.5/h and dt = 0.5 h, each Euler step multiplies the
+       amount by 0.75. *)
+    ("hand-checked one-compartment elimination (Case A)" >:: fun _ ->
+      let s0 = State.create ~names:[ "blood" ] ~volumes:[ 10. ] [ 100. ] in
+      let d = Dynamics.create 1 |> Dynamics.add_elimination 0 0.5 in
+      let states = Engine.run_states d s0 2. 0.5 in
+      assert_float_array [| 100.; 75.; 56.25; 42.1875; 31.640625 |]
+        (Array.of_list (List.map (fun s -> (State.amounts s).(0)) states));
+      assert_float_array [| 10.; 7.5; 5.625; 4.21875; 3.1640625 |]
+        (Array.of_list
+           (List.map (fun s -> (State.concentrations s).(0)) states));
+      assert_float_array [| 0.; 0.5; 1.; 1.5; 2. |]
+        (Array.of_list (List.map State.time states)));
+
+    (* Without elimination, transfers between compartments must not change
+       the total amount in the body, at every step of a 24-hour run. *)
+    ("transfers alone conserve total mass at every step" >:: fun _ ->
+      let s0 =
+        State.create
+          ~names:[ "blood"; "liver"; "kidney"; "rest" ]
+          ~volumes:[ 5.; 1.8; 0.3; 60. ]
+          [ 100.; 0.; 0.; 0. ]
+      in
+      let d =
+        Dynamics.create 4
+        |> Dynamics.add_transfer ~from_:0 ~to_:1 1.5
+        |> Dynamics.add_transfer ~from_:1 ~to_:0 0.8
+        |> Dynamics.add_transfer ~from_:0 ~to_:2 2.0
+        |> Dynamics.add_transfer ~from_:2 ~to_:0 1.1
+        |> Dynamics.add_transfer ~from_:0 ~to_:3 0.4
+        |> Dynamics.add_transfer ~from_:3 ~to_:0 0.05
+      in
+      List.iter
+        (fun s ->
+          assert_bool
+            (Printf.sprintf "mass not conserved at t = %g" (State.time s))
+            (Float.abs (State.total_mass s -. 100.) <= 1e-9))
+        (Engine.run_states d s0 24. 0.01))
   ]
 
 let tests = "engine test suite" >::: [

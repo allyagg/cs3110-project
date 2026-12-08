@@ -49,14 +49,18 @@ let linear_scale = ref false
     Kept across runs while they last longer than 2 hours. *)
 let early_range = ref false
 
+(** [button id] is the button element with id [id]. Requires that it
+    exists. *)
 let button id =
   Option.get (Dom_html.getElementById_coerce id Dom_html.CoerceTo.button)
 
 (** The Scale control's two segments, [Linear | Log]. *)
-let scale_buttons () = [ (button "scale-linear", true); (button "scale-log", false) ]
+let scale_buttons () =
+  [ (button "scale-linear", true); (button "scale-log", false) ]
 
 (** The Time range control's two segments, [Full | Hours 0-2]. *)
-let range_buttons () = [ (button "range-full", false); (button "range-early", true) ]
+let range_buttons () =
+  [ (button "range-full", false); (button "range-early", true) ]
 
 (** The chart's <svg>, if a run has drawn one. *)
 let plot_svg () =
@@ -225,8 +229,50 @@ let show_results csv =
       set_visible "result-points" true;
       set_visible "result-file" true
 
+(** Show [text] in the status line, styled as an error when [error]. *)
+let set_status ?(error = false) text =
+  set_text "status" text;
+  let status = element "status" in
+  if error then status##.classList##add (Js.string "error")
+  else status##.classList##remove (Js.string "error")
+
+(** Make each example drug's Try This button (any button with a
+    [data-smiles] attribute) also say which drug was loaded and move focus to
+    the SMILES field, so the user sees the form. The button's inline handler
+    already fills in the SMILES before the script loads. *)
+let wire_examples () =
+  let buttons =
+    Dom_html.document##querySelectorAll (Js.string "button[data-smiles]")
+  in
+  for i = 0 to buttons##.length - 1 do
+    Js.Opt.iter (buttons##item i) (fun b ->
+        Lwt.async (fun () ->
+            Lwt_js_events.clicks b (fun _ _ ->
+                Js.Opt.iter (b##getAttribute (Js.string "data-smiles"))
+                  (fun smiles -> (input "drug-smiles")##.value := smiles);
+                let name =
+                  Js.Opt.case
+                    (Js.Opt.bind b##.parentNode (fun card ->
+                         Js.Opt.bind (Dom_html.CoerceTo.element card)
+                           (fun card ->
+                             card##querySelector (Js.string "h3"))))
+                    (fun () -> "The example drug")
+                    (fun h ->
+                      Js.Opt.case h##.textContent
+                        (fun () -> "The example drug")
+                        Js.to_string)
+                in
+                set_status
+                  (name
+                 ^ " is in the Drug SMILES field. Check the patient fields, \
+                    then click Run.");
+                (input "drug-smiles")##focus;
+                Lwt.return_unit)))
+  done
+
 let main () =
   let* _ = Lwt_js_events.onload () in
+  wire_examples ();
   let run =
     Option.get (Dom_html.getElementById_coerce "run" Dom_html.CoerceTo.button)
   in
@@ -252,11 +298,13 @@ let main () =
             append_table_rows initial_table_rows)
           else append_table_rows table_page_size;
           Lwt.return_unit));
-  set_text "status" "Ready. Fill in the fields, then click Run.";
+  set_status
+    "Ready. Pick an example drug or paste a SMILES, check the patient \
+     fields, then click Run.";
   let rec wait_for_run () =
     let* _ = Lwt_js_events.click run in
     run##.disabled := Js._true;
-    set_text "status" "Running the simulation…";
+    set_status "Running the simulation… (calculating logP can take a few seconds)";
     set_text "submitted-config" "";
     let* () =
       Lwt.catch
@@ -270,18 +318,22 @@ let main () =
           if response.code = 200 then (
             let summary, rest = split_reply response.content in
             let csv, svg = split_reply rest in
-            set_text "status" "Simulation finished.";
+            set_status
+              "Simulation finished. The calculated logP and clearances are \
+               under Submitted configuration.";
             set_text "submitted-config" summary;
             show_plot svg;
             show_results csv)
           else if response.code = 0 then
-            set_text "status"
+            set_status ~error:true
               "Cannot reach the app. Check that it is still running in \
                Terminal."
-          else set_text "status" response.content;
+          else
+            set_status ~error:true
+              ("Could not run the simulation: " ^ response.content);
           Lwt.return_unit)
         (fun _ ->
-          set_text "status"
+          set_status ~error:true
             "Cannot reach the app. Check that it is still running in Terminal.";
           Lwt.return_unit)
     in

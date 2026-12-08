@@ -98,7 +98,8 @@ let run_model ~duration_h ~step_h (dynamics, initial) =
   if step_h > max_step_h then
     invalid_arg
       (Printf.sprintf
-         "Time step is too large for a stable Euler step with this patient.           Use %.3g h or less."
+         "Time step is too large for a stable simulation with this patient \
+          and drug. Use %.3g h or less."
          max_step_h);
   Engine.run_states dynamics initial duration_h step_h |> Data.of_states
 
@@ -106,9 +107,32 @@ let run_model ~duration_h ~step_h (dynamics, initial) =
 (* Coordination: GUI config -> Patient -> model -> Engine -> Data      *)
 (* ------------------------------------------------------------------ *)
 
+(** [model_notes ~log_p ~hepatic_cl ~renal_cl patient] describes the values
+    the model computed rather than read from the form, for the GUI summary. *)
+let model_notes ~log_p ~hepatic_cl ~renal_cl patient =
+  let kp c =
+    match Patient.organ_of patient c with
+    | Some organ -> Printf.sprintf "%.3g" (Organ.partition_coefficient organ)
+    | None -> "-"
+  in
+  let charge_note =
+    "Assumes the drug is uncharged at body pH (6 to 8) and not bound to \
+     plasma proteins."
+  in
+  Printf.sprintf
+    "Calculated by the model:\n\
+     Drug logP (RDKit Crippen): %.2f\n\
+     Tissue:plasma Kp: liver %s, kidneys %s, remaining tissues %s\n\
+     Estimated hepatic clearance: %.3g L/h (assumes extraction ratio 1)\n\
+     Estimated renal clearance: %.3g L/h (Cockcroft-Gault)\n\
+     %s"
+    log_p (kp Organ.Liver) (kp Organ.Kidneys) (kp Organ.Remaining_tissues)
+    hepatic_cl renal_cl charge_note
+
 let simulate (config : Gui_to_backend.t) =
+  let log_p = Rdkit.log_p_of_smiles config.drug_SMILES in
   let patient =
-    Patient.configure ~tissue_data_path ~smiles:config.drug_SMILES
+    Patient.configure ~log_p ~tissue_data_path ~smiles:config.drug_SMILES
       ~weight_kg:config.patient_weight_kg ~height_m:config.patient_height_m
       ~sex:config.patient_sex ~heart_rate_bpm:config.patient_heart_rate_bpm ()
   in
@@ -119,26 +143,23 @@ let simulate (config : Gui_to_backend.t) =
     Patient.renal_clearance_l_per_h ~sex:config.patient_sex
       ~age_years:config.patient_age_years ~weight_kg:config.patient_weight_kg
   in
-  Printf.printf
-    "Estimated hepatic clearance: %.3g L/h\nEstimated renal clearance: %.3g L/h\n%!"
-    hepatic_cl renal_cl;
   let series =
     build_model ~hepatic_cl ~renal_cl ~dose_mg:config.dose_mg patient
     |> run_model ~duration_h:config.duration_h ~step_h:config.step_h
   in
   Data.save_csv output_path series;
   Plot.save_svg plot_path series;
-  series
+  (series, model_notes ~log_p ~hepatic_cl ~renal_cl patient)
 
 let on_submit config =
   Printf.printf "\nReceived experiment configuration:\n%s\n%!"
     (Gui_to_backend.summary config);
   match simulate config with
-  | series ->
-      Printf.printf "Saved %d time points to %s and plot to %s\n%!" (Data.length series)
-        output_path plot_path;
-      (* The browser splits the reply on "\n---\n": CSV, then the chart. *)
-      Ok (Data.to_csv series ^ "\n---\n" ^ Plot.to_svg series)
+  | series, notes ->
+      Printf.printf "%s\nSaved %d time points to %s and plot to %s\n%!" notes
+        (Data.length series) output_path plot_path;
+      (* The browser splits the results on "\n---\n": CSV, then the chart. *)
+      Ok (notes, Data.to_csv series ^ "\n---\n" ^ Plot.to_svg series)
   | exception Invalid_argument message -> Error message
   | exception Sys_error message -> Error ("File error: " ^ message)
   | exception Csv.Failure (row, col, message) ->

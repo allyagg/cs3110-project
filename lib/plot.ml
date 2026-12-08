@@ -1,5 +1,5 @@
-(* Chart geometry in SVG user units. The plot area is the rectangle left of
-   the legend and above the x-axis labels. *)
+(* Chart geometry in SVG user units. The plot area is the rectangle left of the
+   legend and above the x-axis labels. *)
 let width = 640.
 let height = 360.
 let margin_left = 56.
@@ -17,7 +17,10 @@ let series_colors =
     "#e8711a" (* liver: orange *);
     "#e0b000" (* kidneys: golden yellow, dark enough to read on white *);
     "#1f3a68" (* remaining tissues: navy *);
-    "#ee7fac"; "#008a17"; "#6a4ce2"; "#00b894";
+    "#ee7fac";
+    "#008a17";
+    "#6a4ce2";
+    "#00b894";
   |]
 
 let max_series = Array.length series_colors
@@ -29,6 +32,8 @@ let minor_grid = "#f3f3f3"
 let text_primary = "#191919"
 let text_secondary = "#666666"
 
+(** [escape s] is [s] with the XML markup characters &, <, > and the double
+    quote replaced by entity references, so it can be placed in SVG text. *)
 let escape s =
   let b = Buffer.create (String.length s) in
   String.iter
@@ -41,8 +46,9 @@ let escape s =
     s;
   Buffer.contents b
 
-(* [ticks lo hi] is about five evenly spaced round values (steps of 1, 2 or 5
-   times a power of ten) whose first is <= [lo] and last is >= [hi]. *)
+(** [ticks lo hi] is about five evenly spaced round values (steps of 1, 2 or 5
+    times a power of ten) whose first is <= [lo] and last is >= [hi]. If
+    [hi <= lo], the range is taken to be [lo] to [lo +. 1.]. *)
 let ticks lo hi =
   let hi = if hi <= lo then lo +. 1. else hi in
   let raw = (hi -. lo) /. 5. in
@@ -50,24 +56,26 @@ let ticks lo hi =
   let r = raw /. mag in
   let step =
     mag
-    *. (if r <= 1. then 1. else if r <= 2. then 2. else if r <= 5. then 5.
-        else 10.)
+    *.
+    if r <= 1. then 1. else if r <= 2. then 2. else if r <= 5. then 5. else 10.
   in
   (* The small slack keeps rounding error from adding an extra empty step. *)
-  let first = floor ((lo /. step) +. 1e-9) and last = ceil ((hi /. step) -. 1e-9) in
+  let first = floor ((lo /. step) +. 1e-9)
+  and last = ceil ((hi /. step) -. 1e-9) in
   List.init
     (int_of_float (last -. first) + 1)
     (fun i -> (first +. float_of_int i) *. step)
 
-(* Time-axis steps (h), from fine to coarse. [time_ticks] picks the finest
-   that gives at most [max_time_intervals] intervals, so the 2 h view gets a
-   tick every 0.25 h and a 24 h run one every 2 h. *)
+(* Time-axis steps (h), from fine to coarse. [time_ticks] picks the finest that
+   gives at most [max_time_intervals] intervals, so the 2 h view gets a tick
+   every 0.25 h and a 24 h run one every 2 h. *)
 let time_steps = [ 0.01; 0.02; 0.05; 0.1; 0.25; 0.5; 1.; 2.; 3.; 6.; 12.; 24. ]
 let max_time_intervals = 12.
 
-(* [time_ticks lo hi] is evenly spaced time ticks from the multiple of the
-   chosen step at or below [lo] to the one at or above [hi]. Runs too long
-   for every step in [time_steps] fall back to {!ticks}. *)
+(** [time_ticks lo hi] is evenly spaced time ticks (h) from the multiple of the
+    chosen step at or below [lo] to the one at or above [hi], where the step is
+    the finest in [time_steps] giving at most [max_time_intervals] intervals.
+    Runs too long for every step fall back to {!ticks}. *)
 let time_ticks lo hi =
   let hi = if hi <= lo then lo +. 1. else hi in
   match
@@ -83,11 +91,12 @@ let time_ticks lo hi =
         (int_of_float (last -. first) + 1)
         (fun i -> (first +. float_of_int i) *. step)
 
-(* [log_ticks lo hi] is the powers of ten from the one at or below [lo] to the
-   one at or above [hi], spanning at least one decade and at most
-   [max_decades]. Requires [0 < lo <= hi]. *)
+(* The most decades the log axis spans below its top tick. *)
 let max_decades = 4
 
+(** [log_ticks lo hi] is the powers of ten from the one at or below [lo] to the
+    one at or above [hi], spanning at least one decade and at most
+    [max_decades]. Requires [0 < lo <= hi]. *)
 let log_ticks lo hi =
   let top = ceil (log10 hi -. 1e-9) in
   let bottom = floor (log10 lo +. 1e-9) in
@@ -97,18 +106,22 @@ let log_ticks lo hi =
     (int_of_float (top -. bottom) + 1)
     (fun i -> 10. ** (bottom +. float_of_int i))
 
-(* Minor gridline values. Log axis: 2-9 times each power of ten in [yt]
-   except the top one. Linear axis: halfway between consecutive ticks. *)
+(** [log_minor yt] is the minor gridline values for log-axis ticks [yt]: 2-9
+    times each power of ten in [yt] except the last one. *)
 let log_minor yt =
   List.concat_map
     (fun p -> List.init 8 (fun k -> p *. float_of_int (k + 2)))
     (List.filteri (fun i _ -> i < List.length yt - 1) yt)
 
+(** [linear_minor yt] is the minor gridline values for linear-axis ticks [yt]:
+    the value halfway between each pair of consecutive ticks. *)
 let rec linear_minor = function
   | a :: (b :: _ as rest) -> ((a +. b) /. 2.) :: linear_minor rest
   | _ -> []
 
-(* Legend and tooltip text: "remaining_tissue" reads as "remaining tissue". *)
+(** [display_name n] is compartment name [n] with underscores shown as spaces,
+    for legend and tooltip text: ["remaining_tissue"] gives
+    ["remaining tissue"]. *)
 let display_name n = String.map (fun c -> if c = '_' then ' ' else c) n
 
 (* Downsampling. A run at the default step has ~12,000 points per line; drawing
@@ -119,8 +132,8 @@ let log_samples = 200
 let even_samples = 100
 let max_points = log_samples + even_samples
 
-(* [nearest ta t] is the index of the time in sorted array [ta] closest to
-   [t]. *)
+(** [nearest ta t] is the index of the time in [ta] closest to [t]. Requires
+    [ta] to be non-empty and sorted in increasing order. *)
 let nearest ta t =
   let rec go lo hi =
     (* Invariant: ta.(lo) <= t <= ta.(hi), or lo = hi. *)
@@ -132,10 +145,12 @@ let nearest ta t =
   let n = Array.length ta in
   if t <= ta.(0) then 0 else if t >= ta.(n - 1) then n - 1 else go 0 (n - 1)
 
-(* [sample_indices ta columns] is the sorted, distinct indices of the points to
-   draw: all of them if there are at most [max_points], otherwise the first,
-   the last, each column's peak (first maximum), and the steps nearest the
-   log-spaced and evenly spaced sample times. *)
+(** [sample_indices ta columns] is the sorted, distinct indices of the points to
+    draw from times [ta] and concentration arrays [columns] (one per
+    compartment, each as long as [ta]): all of them if there are at most
+    [max_points], otherwise the first, the last, each column's peak (first
+    maximum), and the steps nearest the log-spaced and evenly spaced sample
+    times. Requires [ta] to be non-empty and sorted. *)
 let sample_indices ta columns =
   let n = Array.length ta in
   if n <= max_points then List.init n Fun.id
@@ -169,20 +184,23 @@ let sample_indices ta columns =
 
 (* The page switches scales by adding [linear_class] to the <svg>, and time
    ranges by adding [early_class]; these rules then show the matching layer.
-   Every selector starts with the chart's own class so it cannot style the
-   rest of the page. *)
+   Every selector starts with the chart's own class so it cannot style the rest
+   of the page. *)
 let linear_class = "pbpk-linear"
 let early_class = "pbpk-early"
 let early_hours = 2.
 
 let style =
-  ".pbpk-plot .pbpk-scale-linear{display:none}\
-   .pbpk-plot.pbpk-linear .pbpk-scale-linear{display:inline}\
-   .pbpk-plot.pbpk-linear .pbpk-scale-log{display:none}\
-   .pbpk-plot .pbpk-range-early{display:none}\
-   .pbpk-plot.pbpk-early .pbpk-range-early{display:inline}\
-   .pbpk-plot.pbpk-early .pbpk-range-full{display:none}"
+  ".pbpk-plot .pbpk-scale-linear{display:none}.pbpk-plot.pbpk-linear \
+   .pbpk-scale-linear{display:inline}.pbpk-plot.pbpk-linear \
+   .pbpk-scale-log{display:none}.pbpk-plot \
+   .pbpk-range-early{display:none}.pbpk-plot.pbpk-early \
+   .pbpk-range-early{display:inline}.pbpk-plot.pbpk-early \
+   .pbpk-range-full{display:none}"
 
+(** [to_svg s] is an SVG line chart of every compartment's concentration in [s].
+    Hovering a line shows its compartment's peak. Raises [Invalid_argument] if
+    [s] has more than {!max_series} compartments. *)
 let to_svg s =
   let names = State.names (Data.final s) in
   if List.length names > max_series then
@@ -192,12 +210,12 @@ let to_svg s =
   let all_columns =
     List.map (fun n -> Array.of_list (Data.concentrations_of n s)) names
   in
-  let last l = List.nth l (List.length l - 1) in
+  let last xs = List.nth xs (List.length xs - 1) in
   let to_y frac = margin_top +. plot_h -. (frac *. plot_h) in
   let b = Buffer.create 16384 in
   let add fmt = Printf.bprintf b fmt in
-  (* [panel cls n] draws, in a group of class [cls], the first [n] time steps
-     on both y scales, with x and y axes fitted to those steps. *)
+  (* [panel cls n] draws, in a group of class [cls], the first [n] time steps on
+     both y scales, with x and y axes fitted to those steps. *)
   let panel cls n =
     let ta = Array.sub all_times 0 n in
     let columns = List.map (fun ca -> Array.sub ca 0 n) all_columns in
@@ -224,11 +242,11 @@ let to_svg s =
       fun c -> to_y ((c -. y0) /. (y1 -. y0))
     in
     let drawn = sample_indices ta columns in
-    (* [layer cls yt minor sy title keep] draws one y scale: a faint gridline
-       at each [minor] value, a light gridline and label at each tick in
-       [yt], the axis title, and a line per compartment through the drawn
-       points whose concentration satisfies [keep]. Minor lines go first so
-       the tick lines sit on top of them. *)
+    (* [layer cls yt minor sy title keep] draws one y scale: a faint gridline at
+       each [minor] value, a light gridline and label at each tick in [yt], the
+       axis title, and a line per compartment through the drawn points whose
+       concentration satisfies [keep]. Minor lines go first so the tick lines
+       sit on top of them. *)
     let layer cls yt minor sy title keep =
       add "<g class=\"%s\">\n" cls;
       List.iter
@@ -254,7 +272,8 @@ let to_svg s =
       add
         "<text transform=\"translate(14 %.2f) rotate(-90)\" \
          text-anchor=\"middle\" fill=\"%s\">%s</text>\n"
-        (margin_top +. (plot_h /. 2.)) text_primary title;
+        (margin_top +. (plot_h /. 2.))
+        text_primary title;
       List.iteri
         (fun i (name, ca) ->
           let points =
@@ -272,7 +291,8 @@ let to_svg s =
              stroke-linejoin=\"round\" stroke-linecap=\"round\" \
              points=\"%s\"><title>%s: peak %g mg/L at %g h</title></polyline>\n"
             series_colors.(i) (String.concat " " points)
-            (escape (display_name name)) cmax tmax)
+            (escape (display_name name))
+            cmax tmax)
         (List.combine names columns);
       add "</g>\n"
     in
@@ -280,22 +300,24 @@ let to_svg s =
     (* Log points below the axis (zero, or decayed past its bottom) are left
        out; the linear axis starts at zero, so it shows every point. *)
     let log_bottom = List.hd log_yt in
-    layer "pbpk-scale-log" log_yt (log_minor log_yt) log_sy "Concentration (mg/L, log)" (fun c ->
-        c >= log_bottom);
-    layer "pbpk-scale-linear" lin_yt (linear_minor lin_yt) lin_sy "Concentration (mg/L)" (fun _ ->
-        true);
+    layer "pbpk-scale-log" log_yt (log_minor log_yt) log_sy
+      "Concentration (mg/L, log)" (fun c -> c >= log_bottom);
+    layer "pbpk-scale-linear" lin_yt (linear_minor lin_yt) lin_sy
+      "Concentration (mg/L)" (fun _ -> true);
     List.iter
       (fun v ->
         add
           "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"middle\" \
            fill=\"%s\">%g</text>\n"
-          (sx v) (margin_top +. plot_h +. 18.) text_secondary v)
+          (sx v)
+          (margin_top +. plot_h +. 18.)
+          text_secondary v)
       xt;
     add "</g>\n"
   in
   add
-    "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pbpk-plot\" \
-     viewBox=\"0 0 %g %g\" width=\"%g\" height=\"%g\" \
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"pbpk-plot\" viewBox=\"0 \
+     0 %g %g\" width=\"%g\" height=\"%g\" \
      style=\"width:100%%;height:auto;display:block\" role=\"img\" \
      aria-label=\"Concentration (mg/L) over time (hours) by compartment\" \
      font-family=\"system-ui, sans-serif\" font-size=\"12\">\n"
@@ -319,7 +341,8 @@ let to_svg s =
   add
     "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"middle\" fill=\"%s\">Time \
      (hours)</text>\n"
-    (margin_left +. (plot_w /. 2.)) (height -. 6.) text_primary;
+    (margin_left +. (plot_w /. 2.))
+    (height -. 6.) text_primary;
   List.iteri
     (fun i name ->
       let ly = margin_top +. 12. +. (float_of_int i *. 20.) in
@@ -329,11 +352,14 @@ let to_svg s =
          stroke-width=\"2\" stroke-linecap=\"round\"/>\n"
         lx ly (lx +. 16.) ly series_colors.(i);
       add "<text x=\"%.2f\" y=\"%.2f\" fill=\"%s\">%s</text>\n" (lx +. 22.)
-        (ly +. 4.) text_primary (escape (display_name name)))
+        (ly +. 4.) text_primary
+        (escape (display_name name)))
     names;
   add "</svg>\n";
   Buffer.contents b
 
+(** [save_svg path s] writes [to_svg s] to [path], replacing any existing file.
+*)
 let save_svg path s =
   let oc = open_out path in
   Fun.protect

@@ -102,6 +102,12 @@ let of_fields_tests =
     "age of 140 or more is rejected" >:: (fun _ ->
       assert_error "Age must be less than 140 years."
         (with_field "patient-age" "140"));
+    "height in centimeters is rejected with a hint" >:: (fun _ ->
+      assert_error
+        "Height is in meters, not centimeters: for 175 cm, enter 1.75."
+        (with_field "patient-height" "175"));
+    "height of 3 m is accepted" >:: (fun _ ->
+      ignore (ok_of (with_field "patient-height" "3")));
     "clearance fields are no longer required" >:: (fun _ ->
       ignore (ok_of valid_fields));
     "zero heart rate is rejected" >:: (fun _ ->
