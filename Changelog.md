@@ -1,3 +1,6 @@
+## Dec 4,5,6,7 - Amanda
+I am realizing a lot of changes were not logged here, but they can be seen through commits. Organ was sectionalized into organ, patient, and drug, and rdkit integration was connected and moved into patient (as patient was the file needing the logp value and not organ). This involved multiple syntax and structuring changes, as well as addition test changes in organ test
+
 ## Nov. 22 Engine Implementation - Ally
 
 Built initial implementation of engine.ml and engine.mli, waited to push until dynamics.ml was implemented to make sure representation is consistent.
