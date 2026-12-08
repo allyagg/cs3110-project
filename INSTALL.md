@@ -69,5 +69,5 @@ The console prints where the files were saved, along with the final results of t
 - `data/concentration_plot.svg`: the plot as an image.
 
 
-**Tested by:** ___TO COMPLETE___
+**Tested by: Julia Vizza
 
