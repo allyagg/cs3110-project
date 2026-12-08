@@ -1,0 +1,2 @@
+(rule
+ (copy ../../data/rdkit_logp.py rdkit_logp.py))
