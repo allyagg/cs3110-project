@@ -25,9 +25,9 @@ eval $(opam env)
 ## Install OCaml dependencies
 
 ```sh
-opam install . --deps-only
+opam install . --deps-only --with-test
 ```
-This installs the packages in `PBPK.opam`: `csv`, `lwt`, `lwt_ppx`, `batteries`, `js_of_ocaml` 6.2.0, `js_of_ocaml-lwt`, `js_of_ocaml-ppx`, and `ounit2` for the tests.
+This installs the packages in `PBPK.opam`: `csv`, `lwt`, `lwt_ppx`, `batteries`, `js_of_ocaml` 6.2.0, `js_of_ocaml-lwt`, `js_of_ocaml-ppx`, and `ounit2`. The `--with-test` flag is required: without it, opam skips `ounit2`, and `dune test` fails with `Library "ounit2" not found`.
 
 ## Setup and run
 First, we need to run the following command in the terminal/shell
