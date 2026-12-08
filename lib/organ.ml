@@ -89,10 +89,6 @@ let predict_partition_coefficients plasma_lipids drug tissues =
   let predict = partition_predictor plasma_lipids drug in
   List.map (fun tissue -> (tissue.name, predict tissue)) tissues
 
-(* ------------------------------------------------------------------ *)
-(* Organ data: logP and the tissue table                              *)
-(* ------------------------------------------------------------------ *)
-
 let default_plasma_lipids =
   { neutral_lipid_fraction = 0.0035; neutral_phospholipid_fraction = 0.00225 }
 

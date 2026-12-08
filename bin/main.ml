@@ -1,11 +1,13 @@
 (** Native entry point: launch the GUI, then build and run the model on each
-    submitted configuration. Run from the project root ([dune exec bin/main.exe])
-    so the data paths below resolve. *)
+    submitted configuration. Run from the project root
+    ([dune exec bin/main.exe]) so the data paths below resolve. *)
 
 open Cs3110_project
 
 let tissue_data_path =
-  Option.value (Sys.getenv_opt "PBPK_TISSUE_DATA") ~default:"data/tissue_data.csv"
+  Option.value
+    (Sys.getenv_opt "PBPK_TISSUE_DATA")
+    ~default:"data/tissue_data.csv"
 
 let output_path = "data/time_series_data.csv"
 let plot_path = "data/concentration_plot.svg"
@@ -16,7 +18,7 @@ the rate matrix described in Dynamics. Create the initial State
 with a dosed blood compartment (as if intravenous infusion*)
 (* ------------------------------------------------------------------ *)
 
-(* Cardiac output Hyper parameters from  *)
+(* Cardiac output Hyper parameters from *)
 let liver_flow_fraction = 0.25
 let kidney_flow_fraction = 0.22
 
@@ -27,8 +29,8 @@ let compartment_name = function
   | Organ.Kidneys -> "kidneys"
   | Organ.Remaining_tissues -> "remaining_tissues"
 
-(** [build_model ~hepatic_cl ~renal_cl ~dose_mg patient] turns a {!Patient.t} into
-    [(dynamics, initial_state)] for the four-compartment model in
+(** [build_model ~hepatic_cl ~renal_cl ~dose_mg patient] turns a {!Patient.t}
+    into [(dynamics, initial_state)] for the four-compartment model in
     {!Organ.compartment_order}. Each organ is perfusion limited and exchanges
     drug with blood only as per !Dynamics.add_perfusion; organs with hepatic or
     renal clearance also eliminate drug ({!Dynamics.add_clearance}). The whole
@@ -98,8 +100,8 @@ let run_model ~duration_h ~step_h (dynamics, initial) =
   if step_h > max_step_h then
     invalid_arg
       (Printf.sprintf
-         "Time step is too large for a stable simulation with this patient \
-          and drug. Use %.3g h or less."
+         "Time step is too large for a stable simulation with this patient and \
+          drug. Use %.3g h or less."
          max_step_h);
   Engine.run_states dynamics initial duration_h step_h |> Data.of_states
 
@@ -107,8 +109,8 @@ let run_model ~duration_h ~step_h (dynamics, initial) =
 (* Coordination: GUI config -> Patient -> model -> Engine -> Data      *)
 (* ------------------------------------------------------------------ *)
 
-(** [model_notes ~log_p ~hepatic_cl ~renal_cl patient] describes the values
-    the model computed rather than read from the form, for the GUI summary. *)
+(** [model_notes ~log_p ~hepatic_cl ~renal_cl patient] describes the values the
+    model computed rather than read from the form, for the GUI summary. *)
 let model_notes ~log_p ~hepatic_cl ~renal_cl patient =
   let kp c =
     match Patient.organ_of patient c with
@@ -116,8 +118,8 @@ let model_notes ~log_p ~hepatic_cl ~renal_cl patient =
     | None -> "-"
   in
   let charge_note =
-    "Assumes the drug is uncharged at body pH (6 to 8) and not bound to \
-     plasma proteins."
+    "Assumes the drug is uncharged at body pH (6 to 8) and not bound to plasma \
+     proteins."
   in
   Printf.sprintf
     "Calculated by the model:\n\
@@ -126,13 +128,14 @@ let model_notes ~log_p ~hepatic_cl ~renal_cl patient =
      Estimated hepatic clearance: %.3g L/h (assumes extraction ratio 1)\n\
      Estimated renal clearance: %.3g L/h (Cockcroft-Gault)\n\
      %s"
-    log_p (kp Organ.Liver) (kp Organ.Kidneys) (kp Organ.Remaining_tissues)
+    log_p (kp Organ.Liver) (kp Organ.Kidneys)
+    (kp Organ.Remaining_tissues)
     hepatic_cl renal_cl charge_note
 
 let simulate (config : Gui_to_backend.t) =
-  let log_p = Rdkit.log_p_of_smiles config.drug_SMILES in
+  let log_p = Patient.log_p_of_smiles config.drug_SMILES in
   let patient =
-    Patient.configure ~log_p ~tissue_data_path ~smiles:config.drug_SMILES
+    Patient.configure ~tissue_data_path ~smiles:config.drug_SMILES
       ~weight_kg:config.patient_weight_kg ~height_m:config.patient_height_m
       ~sex:config.patient_sex ~heart_rate_bpm:config.patient_heart_rate_bpm ()
   in
