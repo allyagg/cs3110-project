@@ -208,11 +208,39 @@ let tests_for_run_states =
         (Engine.run_states d s0 24. 0.01))
   ]
 
+(* Inputs that must be rejected before any arithmetic is done. *)
+let tests_for_invalid_inputs =
+  "invalid inputs" >::: [
+    "rates rejects a negative amount" >:: (fun _ ->
+      assert_raises (Invalid_argument "Engine.rates: amounts must be finite and non-negative")
+        (fun () -> Engine.rates (Dynamics.create 2) [| 1.; -0.5 |]));
+    "rates rejects a NaN amount" >:: (fun _ ->
+      assert_raises (Invalid_argument "Engine.rates: amounts must be finite and non-negative")
+        (fun () -> Engine.rates (Dynamics.create 2) [| nan; 1. |]));
+    "step rejects a NaN timestep" >:: (fun _ ->
+      assert_raises (Invalid_argument "Engine.step: timestep must be positive and finite")
+        (fun () -> Engine.step (Dynamics.create 1) [| 1. |] nan));
+    "step rejects an infinite timestep" >:: (fun _ ->
+      assert_raises (Invalid_argument "Engine.step: timestep must be positive and finite")
+        (fun () -> Engine.step (Dynamics.create 1) [| 1. |] infinity));
+    "run rejects an infinite duration" >:: (fun _ ->
+      assert_raises (Invalid_argument "Engine.run: duration must be nonnegative and finite")
+        (fun () -> Engine.run (Dynamics.create 1) [| 1. |] infinity 0.1));
+    "run rejects a NaN timestep" >:: (fun _ ->
+      assert_raises (Invalid_argument "Engine.run: timestep must be positive and finite")
+        (fun () -> Engine.run (Dynamics.create 1) [| 1. |] 1. nan));
+    "run_states rejects a State and Dynamics of different sizes" >:: (fun _ ->
+      let s0 = State.create ~names:[ "a"; "b" ] ~volumes:[ 1.; 1. ] [ 1.; 1. ] in
+      assert_raises (Invalid_argument "Engine.run_states: State and Dynamics sizes differ")
+        (fun () -> Engine.run_states (Dynamics.create 3) s0 1. 0.1));
+  ]
+
 let tests = "engine test suite" >::: [
   tests_for_rates;
   tests_for_step;
   tests_for_run;
-  tests_for_run_states
+  tests_for_run_states;
+  tests_for_invalid_inputs;
 ]
 
 let _ = run_test_tt_main tests

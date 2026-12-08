@@ -110,6 +110,18 @@ let () =
            "create rejects invalid volumes and amounts"
            >:: test_invalid_volumes_and_amounts;
            "create accepts a zero amount" >:: test_zero_amount;
+           "create rejects an empty compartment list" >:: (fun _ ->
+             assert_bool "raises"
+               (try ignore (State.create ~names:[] ~volumes:[] []); false
+                with Invalid_argument _ -> true));
+           "create rejects duplicate compartment names" >:: (fun _ ->
+             assert_bool "raises"
+               (try
+                  ignore
+                    (State.create ~names:[ "a"; "a" ] ~volumes:[ 1.; 1. ]
+                       [ 1.; 1. ]);
+                  false
+                with Invalid_argument _ -> true));
            "update rejects an array of the wrong length"
            >:: test_update_wrong_length;
          ])

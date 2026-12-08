@@ -95,6 +95,59 @@ let organ_tests =
          ( "CSV rejects a missing required column" >:: fun _ ->
            with_tissue_csv "Tissue,Water Fraction\nliver,0.70\n" (fun path ->
                assert_invalid_arg (fun () -> Organ.load_tissue_table path)) );
+         ( "CSV rejects an empty file" >:: fun _ ->
+           with_tissue_csv "" (fun path ->
+               assert_invalid_arg (fun () -> Organ.load_tissue_table path)) );
+         ( "CSV rejects a non-numeric value" >:: fun _ ->
+           with_tissue_csv
+             "Tissue,Neutral Lipid Composition,Phospholipid Composition,Water \
+              Fraction,Volume Basis,Lipoprotein Ratio\n\
+              liver,abc,0,0.70,0.025,0\n"
+             (fun path ->
+               assert_invalid_arg (fun () -> Organ.load_tissue_table path)) );
+         ( "tissue_of_table rejects a tissue with no row" >:: fun _ ->
+           with_tissue_csv tissue_csv (fun path ->
+               let table = Organ.load_tissue_table path in
+               assert_invalid_arg (fun () ->
+                   Organ.tissue_of_table table ~csv_name:"spleen" ~name:"Spleen"
+                     ~clearance:Organ.No_clearance)) );
+         ( "create rejects a blank tissue name" >:: fun _ ->
+           assert_invalid_arg (fun () ->
+               Organ.create ~tissue:{ liver_tissue with name = "   " }
+                 ~volume_l:1.75 ~partition_coefficient:2. ()) );
+         ( "partition predictor rejects a NaN lipid fraction" >:: fun _ ->
+           let lipids : Organ.lipids =
+             { neutral_lipid_fraction = nan; neutral_phospholipid_fraction = 0. }
+           in
+           let drug : Drug.neutral_drug =
+             { log_p = 1.; plasma_unbound_fraction = 1. }
+           in
+           assert_invalid_arg (fun () ->
+               Organ.partition_predictor lipids drug liver_tissue) );
+         ( "partition predictor rejects a lipid fraction above one" >:: fun _ ->
+           let lipids : Organ.lipids =
+             { neutral_lipid_fraction = 1.5; neutral_phospholipid_fraction = 0. }
+           in
+           let drug : Drug.neutral_drug =
+             { log_p = 1.; plasma_unbound_fraction = 1. }
+           in
+           assert_invalid_arg (fun () ->
+               Organ.partition_predictor lipids drug liver_tissue) );
+         ( "predict_partition_coefficients keeps input order" >:: fun _ ->
+           let drug : Drug.neutral_drug =
+             { log_p = 1.; plasma_unbound_fraction = 1. }
+           in
+           let other = { liver_tissue with name = "kidney" } in
+           let predicted =
+             Organ.predict_partition_coefficients no_lipids drug
+               [ liver_tissue; other ]
+           in
+           assert_equal ~printer:(String.concat ",") [ "liver"; "kidney" ]
+             (List.map fst predicted);
+           assert_float 1.785 (List.assoc "liver" predicted);
+           assert_float
+             (Organ.partition_predictor no_lipids drug other)
+             (List.assoc "kidney" predicted) );
        ]
 
 let drug_tests =
@@ -148,6 +201,12 @@ let patient_tests =
            assert_float 252. (flow "M");
            assert_float 216. (flow "F");
            assert_float 234. (flow "X") );
+         ( "volume and cardiac output reject an unknown sex" >:: fun _ ->
+           assert_invalid_arg (fun () ->
+               Patient.blood_volume_nadler ~sex:"Q" ~height_m:1.8 ~weight_kg:70.);
+           assert_invalid_arg (fun () ->
+               Patient.compute_blood_flow_l_per_h ~sex:"Q" ~heart_rate_bpm:60.)
+         );
          ( "Cockcroft-Gault renal clearance for M, F, and X in L/h" >:: fun _ ->
            (* (140 - 40) * 70 / 72 mL/min = 97.22 mL/min = 5.8333 L/h *)
            let renal sex =

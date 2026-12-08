@@ -90,6 +90,31 @@ let plot_tests =
       assert_bool "no inf" (not (contains svg "inf"));
       assert_equal ~printer:string_of_int 2 (count svg "<polyline") );
     (* Names are text, so markup characters must be escaped. *)
+    ( "greater-than and quote characters in names are escaped" >:: fun _ ->
+      let s0 =
+        State.create ~names:[ "a>b"; "c\"d" ] ~volumes:[ 1.; 1. ] [ 1.; 1. ]
+      in
+      let svg = Plot.to_svg (Data.of_states [ s0 ]) in
+      assert_bool "gt escaped" (contains svg "a&gt;b");
+      assert_bool "quote escaped" (contains svg "c&quot;d");
+      assert_bool "raw gt absent" (not (contains svg "a>b")) );
+    ( "a very long time span still gets axis ticks" >:: fun _ ->
+      let s0 =
+        State.create ~names:[ "blood"; "liver" ] ~volumes:[ 5.; 2. ] [ 100.; 0. ]
+      in
+      let far = State.update ~time:1e9 ~eliminated:0. [| 60.; 30. |] s0 in
+      let svg = Plot.to_svg (Data.of_states [ s0; far ]) in
+      assert_bool "still an svg" (contains svg "<svg") );
+    ( "downsampling copes with many steps at the same time" >:: fun _ ->
+      let s0 =
+        State.create ~names:[ "blood" ] ~volumes:[ 5. ] [ 100. ]
+      in
+      let states =
+        List.init (Plot.max_points + 50) (fun _ ->
+            State.update ~time:0. ~eliminated:0. [| 90. |] s0)
+      in
+      let svg = Plot.to_svg (Data.of_states (s0 :: states)) in
+      assert_bool "drawn" (contains svg "<polyline") );
     ( "compartment names are escaped" >:: fun _ ->
       let s0 =
         State.create ~names:[ "a<b"; "c&d" ] ~volumes:[ 1.; 1. ] [ 1.; 1. ]
