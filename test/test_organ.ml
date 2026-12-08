@@ -190,14 +190,12 @@ let patient_tests =
                    Patient.configure ~tissue_data_path ~smiles:" "
                      ~weight_kg:70. ~height_m:1.8 ~sex:"M" ~heart_rate_bpm:60.
                      ())) );
-         ( "configure uses a given logP without calling RDKit" >:: fun _ ->
+         ( "configure rejects an invalid SMILES" >:: fun _ ->
            with_tissue_csv tissue_csv (fun tissue_data_path ->
-               let patient =
-                 Patient.configure ~log_p:0. ~tissue_data_path
-                   ~smiles:"not a SMILES" ~weight_kg:70. ~height_m:1.8
-                   ~sex:"M" ~heart_rate_bpm:60. ()
-               in
-               assert_equal 3 (Array.length (Patient.organs patient))) );
+               assert_invalid_arg (fun () ->
+                   Patient.configure ~tissue_data_path ~smiles:"C1CC"
+                     ~weight_kg:70. ~height_m:1.8 ~sex:"M" ~heart_rate_bpm:60.
+                     ())) );
          ( "configure assigns volumes and Kp values to the right organs"
          >:: fun _ ->
            let rdkit_status =

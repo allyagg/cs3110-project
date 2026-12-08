@@ -1,6 +1,8 @@
 import sys
-from rdkit import Chem
+from rdkit import Chem, RDLogger
 from rdkit.Chem import Crippen
+
+RDLogger.DisableLog("rdApp.*")
 
 # RDKit python integration using RDkit package, called then from the rdkit Ocaml file
 def main():
@@ -11,7 +13,6 @@ def main():
     smiles = sys.argv[1].strip()
     molecule = Chem.MolFromSmiles(smiles) if smiles else None
     if molecule is None:
-        print("Invalid SMILES attempt", file = sys.stderr)
         return 10
 
     print(Crippen.MolLogP(molecule))

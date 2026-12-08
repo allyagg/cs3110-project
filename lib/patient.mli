@@ -28,15 +28,19 @@ val renal_clearance_l_per_h :
     [(140 - age) * weight / (72 * serum creatinine)] mL/min, times 0.85 for sex
     "F" and 0.925 (the average of the two) for sex "X", converted to L/h. Uses
     {!assumed_serum_creatinine_mg_per_dl}. Gives 0 for ages of 140 or more.
-    Drug-specific effects (partition into tissue) are handled separately by
-    the Kp in the rate matrix. Raises [Invalid_argument] if [sex] is not M, F,
-    or X, or if [age_years] or [weight_kg] is not finite and positive. *)
+    Drug-specific effects (partition into tissue) are handled separately by the
+    Kp in the rate matrix. Raises [Invalid_argument] if [sex] is not M, F, or X,
+    or if [age_years] or [weight_kg] is not finite and positive. *)
 
 val reference_liver_blood_flow_l_per_h : float
 (** Liver blood flow (L/h) of a {!reference_weight_kg} adult: 90 L/h. *)
 
 val reference_weight_kg : float
 (** Body weight (kg) of the reference adult: 70 kg. *)
+
+val log_p_of_smiles : ?script:string -> string -> float
+(** logP of a SMILES string using RDKit through [python3]. Raises
+    [Invalid_argument] if the SMILES is invalid or RDKit is unavailable. *)
 
 val hepatic_clearance_l_per_h : weight_kg:float -> float
 (** Estimated hepatic clearance (L/h): liver blood flow, scaled linearly from
@@ -45,7 +49,6 @@ val hepatic_clearance_l_per_h : weight_kg:float -> float
     [Invalid_argument] if [weight_kg] is not finite and positive. *)
 
 val configure :
-  ?log_p:float ->
   ?plasma_unbound_fraction:float ->
   ?plasma_lipids:Organ.lipids ->
   tissue_data_path:string ->
@@ -57,11 +60,11 @@ val configure :
   unit ->
   t
 (** Build a patient: logP from [smiles] (via Organ.log_p_of_smiles) unless
-    [log_p] gives it already, each
-    organ's tissue data and volume from [tissue_data_path], each organ's Kp,
-    blood volume, and cardiac output. [plasma_unbound_fraction] is drug specific
-    (default 1.0 = no plasma binding). Raises [Invalid_argument] on invalid
-    inputs or missing tissue data. *)
+    [log_p] gives it already, each organ's tissue data and volume from
+    [tissue_data_path], each organ's Kp, blood volume, and cardiac output.
+    [plasma_unbound_fraction] is drug specific (default 1.0 = no plasma
+    binding). Raises [Invalid_argument] on invalid inputs or missing tissue
+    data. *)
 
 val blood_volume_l : t -> float
 val blood_flow_l_per_h : t -> float

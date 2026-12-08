@@ -1,4 +1,5 @@
 (tests
  (names test_dynamics test_engine test_plot test_organ test_data test_state test_gui)
+  (deps data/rdkit_logp.py)
  (libraries ounit2 cs3110_project gui_support))
 (cram (deps ../bin/main.exe (glob_files_rec ../data/*)))
