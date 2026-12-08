@@ -47,6 +47,9 @@ let of_fields fields =
         (c.patient_weight_kg, "Weight");
         (c.patient_age_years, "Age");
       ];
+    if c.patient_height_m > 3. then
+      invalid_arg
+        "Height is in meters, not centimeters: for 175 cm, enter 1.75.";
     if c.patient_age_years >= 140. then
       invalid_arg "Age must be less than 140 years.";
     if c.step_h > c.duration_h then

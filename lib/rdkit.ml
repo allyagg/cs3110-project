@@ -17,8 +17,10 @@ let log_p_of_smiles smiles =
       in
       if Sys.command cmd <> 0 then
         invalid_arg
-          "Organ: could not compute logP (invalid SMILES, or python3/RDKit is \
-           unavailable)";
+          "Could not read that SMILES code, so logP could not be calculated. \
+           Check it for typos, or click Try This on an example drug. If no \
+           SMILES works, python3 with RDKit may not be installed (see \
+           INSTALL.md).";
       let ic = open_in out in
       let line =
         Fun.protect

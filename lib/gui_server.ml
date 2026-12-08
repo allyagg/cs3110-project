@@ -104,12 +104,18 @@ let handle ~assets ~on_submit input output =
         match Gui_to_backend.of_fields fields with
         | Error message -> respond output "400 Bad Request" "text/plain" message
         | Ok config -> (
-            (* [on_submit] runs the model. The browser splits the reply on the
+            (* [on_submit] runs the model and returns [(notes, results)]:
+               [notes] are summary lines it computed (such as logP), shown
+               after the submitted values. The browser splits the reply on the
                first "\n---\n": summary above, results CSV below. *)
             match on_submit config with
-            | Ok results ->
+            | Ok (notes, results) ->
+                let summary =
+                  Gui_to_backend.summary config
+                  ^ if notes = "" then "" else "\n\n" ^ notes
+                in
                 respond output "200 OK" "text/plain"
-                  (Gui_to_backend.summary config ^ "\n---\n" ^ results)
+                  (summary ^ "\n---\n" ^ results)
             | Error message ->
                 respond output "400 Bad Request" "text/plain" message))
   | _ ->

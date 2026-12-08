@@ -45,11 +45,11 @@ dune exec ./bin/main.exe
 The console should print `PBPK interface: http://127.0.0.1:55063/` (or something similar). 
 
 ## Example input
-After running the above commands, the program should open up in your default web browser. You will see a form with fields to input values into the PBPK modeling simulator. Below is a sample input you can use to test out the program. 
+After running the above commands, the program should open up in your default web browser. You will see a form with fields to input values into the PBPK modeling simulator. The form starts filled in with the sample input below, so the quickest test is to click **Run**. Keep the defaults in `public/index.template.html` in step with this table if either changes.
 | Field | Value |
 |---|---|
 | Initial dose (mg) | 100 |
-| Drug SMILES | `CC(=O)OC1=CC=CC=C1C(=O)O` (aspirin) |
+| Drug SMILES | `CN1C(=O)CN=C(C2=C1C=CC(=C2)Cl)C3=CC=CC=C3` (diazepam) |
 | Patient sex (M/F/X) | M |
 | Patient weight (kg) | 70 |
 | Patient height (m) | 1.75 |
@@ -60,7 +60,7 @@ After running the above commands, the program should open up in your default web
 
 Once you're done, hit the button that says **Run**.
 After a few seconds, the status line should say "Simulation finished." The page shows:
-- the submitted configuration,
+- the submitted configuration, followed by the logP, partition coefficients, and clearances the model calculated,
 - a chart with one line per organ (blood, liver, kidneys, remaining tissues) on a shared mg/L scale,
 - a results table, with a button to show all rows.
 

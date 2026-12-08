@@ -36,3 +36,10 @@ main{padding:20px 12px}}
 .result-part-note{margin:0 0 12px;font-size:.9rem;color:#52667a}
 .scale-control{flex-wrap:wrap}
 .scale-control .control-label{margin-left:14px}
+input{margin-bottom:4px}
+.hint{display:block;margin:0 0 16px;font-weight:400;font-size:.85rem;line-height:1.4;color:#52667a}
+#about-title~h3{margin:20px 0 4px;font-size:1.1rem}
+.drug-card p{margin:0;font-size:.85rem;line-height:1.4}
+.drug-logp{font-weight:600}
+.drug-note{color:#52667a}
+#status.error{color:#a3122f;font-weight:600}
