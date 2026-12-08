@@ -5,6 +5,15 @@
 (package
  (name PBPK)
  (synopsis "PBPK model")
+ (maintainers "aa2936@cornell.edu")
+ (authors
+  "Amanda Harmon"
+  "Ally Aggarwal"
+  "Elaine Dong"
+  "Shannon Aileen Jackman"
+  "Julia Vizza")
+ (homepage "https://github.com/allyagg/cs3110-project")
+ (bug_reports "https://github.com/allyagg/cs3110-project/issues")
  (allow_empty)
  (depends
   (ocaml (>= 5.0))
