@@ -76,13 +76,19 @@ let organ_rows =
     ("remaining tissues", "rest", Organ.No_clearance);
   ]
 
+(** Step 1: SMILES -> logP, using RDKit (Crippen MolLogP) through python3. *)
+let log_p_of_smiles ?(script = "data/rdkit_logp.py") smiles =
+  match Rdkit.log_p ~python:"python3" ~script ~smiles with
+  | Ok value -> value
+  | Error msg -> invalid_arg ("Organ: " ^ msg)
+
 let configure ?(plasma_unbound_fraction = 1.0)
     ?(plasma_lipids = Organ.default_plasma_lipids) ~tissue_data_path ~smiles
     ~weight_kg ~height_m ~sex ~heart_rate_bpm () =
   check_positive "weight" weight_kg;
   check_positive "height" height_m;
   check_positive "heart rate" heart_rate_bpm;
-  let log_p = Rdkit.log_p_of_smiles smiles in
+  let log_p = log_p_of_smiles smiles in
   let predict =
     Organ.partition_predictor plasma_lipids
       { Drug.log_p; plasma_unbound_fraction }

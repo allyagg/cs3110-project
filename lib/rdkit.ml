@@ -1,31 +1,22 @@
-let log_p_of_smiles smiles =
-  if String.trim smiles = "" then invalid_arg "Organ: empty SMILES";
-  let script =
-    "import sys\n\
-     from rdkit import Chem\n\
-     from rdkit.Chem import Crippen\n\
-     m = Chem.MolFromSmiles(sys.argv[1])\n\
-     sys.exit(2) if m is None else print(Crippen.MolLogP(m))"
-  in
-  let out = Filename.temp_file "logp" ".txt" in
-  Fun.protect
-    ~finally:(fun () -> try Sys.remove out with Sys_error _ -> ())
-    (fun () ->
-      let cmd =
-        Printf.sprintf "python3 -c %s %s > %s 2> /dev/null"
-          (Filename.quote script) (Filename.quote smiles) (Filename.quote out)
+let log_p ~python ~script ~smiles =
+  let smiles = String.trim smiles in
+  if smiles = "" || String.contains smiles '\000' then
+    Error "Invalid drug SMILES"
+  else
+    try
+      let channel =
+        Unix.open_process_args_in python [| python; script; smiles |]
       in
-      if Sys.command cmd <> 0 then
-        invalid_arg
-          "Organ: could not compute logP (invalid SMILES, or python3/RDKit is \
-           unavailable)";
-      let ic = open_in out in
-      let line =
-        Fun.protect
-          ~finally:(fun () -> close_in_noerr ic)
-          (fun () -> input_line ic)
-      in
-      match float_of_string_opt (String.trim line) with
-      | Some v when Float.is_finite v -> v
-      | _ -> invalid_arg "Organ: unreadable logP output from RDKit")
-
+      match In_channel.input_all channel with
+      | exception exn ->
+          ignore (Unix.close_process_in channel);
+          raise exn
+      | output -> (
+          match Unix.close_process_in channel with
+          | Unix.WEXITED 0 -> (
+              match float_of_string_opt (String.trim output) with
+              | Some value when Float.is_finite value -> Ok value
+              | _ -> Error "RDKit returned an invalid logP value")
+          | Unix.WEXITED 10 -> Error "Invalid drug SMILES"
+          | _ -> Error "RDKit failed to calculate logP")
+    with Unix.Unix_error _ | Sys_error _ -> Error "Could not run RDKit"
